@@ -4,9 +4,11 @@ Ask Claude about your store's numbers, and get the SQL beside every answer.
 
 An MCP server over a small, read-only metrics layer. Shopify orders, QuickBooks Online receivables and Meta/Google ad spend land in one DuckDB file. Claude can ask for a defined metric, split it by up to two dimensions, and compare periods. It can't write SQL. The server compiles the query from `metrics.yml`, runs it on a warehouse opened read-only, and returns the numbers with the exact SQL and parameters. A Monday report flags what moved against each store's own last 8 weeks and says what drove it.
 
-**[Try the tool answers](https://isaiahbjork.github.io/shop-metrics-mcp/)** · **[Monday report](https://isaiahbjork.github.io/shop-metrics-mcp/report/2026-W47.html)** · both run on the bundled sample data
+**[Claude session](https://isaiahbjork.github.io/shop-metrics-mcp/claude.html)** · **[Tool answers](https://isaiahbjork.github.io/shop-metrics-mcp/)** · **[Monday report](https://isaiahbjork.github.io/shop-metrics-mcp/report/2026-W47.html)** · all on the bundled sample data
 
-![Tool answers on the sample data: a metric by store, what moved, why a refund rate jumped, then the Monday report](docs/console.gif)
+![A recorded Claude Code session: three questions about the stores, each answered through the server's tools, with every call and its arguments shown](docs/claude.gif)
+
+A recorded run, not a staged one: Claude Code with this server as its only tool source answered three questions on the sample data. [How it was recorded](#recorded-run-claude-code), the [transcript](docs/recording/transcript.jsonl) and the server's own [audit log](docs/recording/audit.jsonl) of the same calls.
 
 ## Quickstart
 
@@ -34,6 +36,33 @@ Then add it to Claude Desktop (`~/Library/Application Support/Claude/claude_desk
 That is [`claude_desktop_config.json`](claude_desktop_config.json) in this repo, and the end-to-end test starts the server from exactly that file. If you use nvm, put the full path to Node 22 in `command`; Claude Desktop doesn't load your shell profile. For Claude Code: `claude mcp add shop-metrics -- node /ABSOLUTE/PATH/TO/shop-metrics-mcp/dist/cli.js serve`.
 
 Ask things like "what moved last week?", "why did Dew Theory's refund rate jump?" or "who owes us money, and how late is it?".
+
+## Recorded run: Claude Code
+
+On 2026-12-06, Claude Code (`claude-opus-5-5`, Claude Code 2.1.309) answered three questions as one headless conversation. Its own tools were turned off (`--tools ""`) and this server was the only MCP server it could see (`--strict-mcp-config`), so every number in the answers came back from `list_metrics`, `metric`, `top_movers` or `explain`. One command makes the recording:
+
+```bash
+npm run build && npm run warehouse && npx tsx scripts/record-claude.ts
+```
+
+which runs these three, with `mcp.json` holding the same server entry as `claude_desktop_config.json`:
+
+```bash
+claude -p "What moved last week across our three stores?" --session-id <uuid> \
+  --mcp-config mcp.json --strict-mcp-config --tools "" --allowedTools mcp__shop-metrics \
+  --output-format stream-json --verbose
+claude -p "Why did Dew Theory's refund rate jump?" --resume <uuid> ...same flags
+claude -p "Who owes us money, and how late is it?" --resume <uuid> ...same flags
+```
+
+What Claude did with them, in 16 tool calls:
+
+- **What moved:** `top_movers`, then `explain` on each flagged store. It found all three planted problems and named their causes (SPF 40 Fluid refunded as defective, FRIENDS40 bringing 107 extra orders at a 36.6% margin, a Meta Advantage+ budget that rose without sales following), put the two bad ones first, and asked whether FRIENDS40 was a planned launch.
+- **Why the refund rate jumped:** weekly and daily series for the one product, then returns by product and reason. It worked out that refunds outran that week's sales, so bottles bought earlier were coming back, and said what the tools can't show (the order dates behind each refund) and where in Shopify to look.
+- **Who owes money:** AR by customer and aging bucket, then overdue by store. It led with Blue Fern Market, 77% of everything past due, and suggested holding its orders until it pays.
+- It also noticed the data ends on 2026-11-22, two weeks before the run, and said the sync looked stuck. With frozen sample data that is the right reading.
+
+[`claude.html`](https://isaiahbjork.github.io/shop-metrics-mcp/claude.html) renders the transcript with every call's result and SQL. The script makes three changes to Claude Code's stream-json output, all in [`scripts/record-claude.ts`](scripts/record-claude.ts): a line before each turn holding the question (stream-json doesn't echo it), the init line cut to model, tools, server status and version, and progress lines (thinking-token counts, account rate-limit status) dropped. One thing the transcript shows: the tool results Claude Code passed to the model are each tool's structured result (the JSON, SQL included), not the Markdown text the server also returns.
 
 ## What Claude can call
 
@@ -134,7 +163,7 @@ It checks nine metrics per store, flags unusual moves with the likely driver, sh
 0 7 * * 1  cd /srv/shop-metrics && node dist/cli.js sync shopify && node dist/cli.js sync quickbooks && node dist/cli.js build && node dist/cli.js report --email ops@example.com
 ```
 
-The plain-English summary at the top is the one step that uses the Claude API. `shop-metrics record --week 2026-W47` makes one call (`claude-opus-5-5`, structured output, a few cents) and saves the request, raw response, token usage and cost to `recordings/`. Reports replay the recording, so a report never calls the API on its own, and a recording made from different numbers is ignored. **The sample report on Pages currently shows the template summary; the recorded run will replace it** once it has been made with a real key.
+The plain-English summary at the top is the one step that uses the Claude API. `shop-metrics record --week 2026-W47` makes one call (`claude-sonnet-5-5`, structured output, about a cent) and saves the request, raw response, token usage and cost to `recordings/`. Reports replay the recording, so a report never calls the API on its own, and a recording made from different numbers is ignored. **The sample report on Pages currently shows the template summary; the recorded run will replace it** once it has been made with a real key.
 
 ## Connectors
 
@@ -187,7 +216,8 @@ src/report/                 weekly facts, HTML, Claude summary (record/replay), 
 src/connectors/             Shopify, Shopify CLI transport, QuickBooks Online, ad CSVs, stores.yml
 src/warehouse/              schema, staging CSVs, build, read-only query handle
 src/sample/                 the seeded sample generator
-scripts/build-site.ts       the Pages site
+scripts/build-site.ts       the Pages site (tool answers, the report, the Claude session page)
+scripts/record-claude.ts    records the Claude Code session in docs/recording/
 test/                       unit, connector and end-to-end tests, fixtures
 ```
 
