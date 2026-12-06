@@ -155,6 +155,9 @@ export async function buildWeeklyReport(engine: MetricsEngine, opts: { week?: st
     }
   }
 
+  // Bad news first, then the rest, each by how unusual it is.
+  flags.sort((a, b) => Number(b.verdict === 'bad') - Number(a.verdict === 'bad') || Math.abs(b.z) - Math.abs(a.z));
+
   for (const fl of flags) {
     const f = fl.metric.format;
     const name = (d: Driver) => `${d.dimension.replaceAll('_', ' ')} ${d.segment}`;
