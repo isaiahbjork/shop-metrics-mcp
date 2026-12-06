@@ -7,3 +7,4 @@ out/
 data/live/
 audit.jsonl
 coverage/
+stores.yml

@@ -1,0 +1,22 @@
+# Copy to stores.yml. Tokens and QuickBooks credentials go in .env, not here.
+stores:
+  - id: hearthwood                       # token: SHOPIFY_TOKEN_HEARTHWOOD
+    shopify:
+      shop: hearthwood-coffee.myshopify.com
+  - id: dew-theory                       # token: SHOPIFY_TOKEN_DEW_THEORY
+    shopify:
+      shop: dew-theory.myshopify.com
+  - id: tangent-tonic                    # token: SHOPIFY_TOKEN_TANGENT_TONIC
+    shopify:
+      shop: tangent-tonic.myshopify.com
+
+# One QuickBooks Online company for all three brands. Invoices are matched to a
+# store by QuickBooks class (or location, "department"), with a fallback.
+quickbooks:
+  environment: production                # or sandbox
+  store_by: class                        # class | department | none
+  stores:
+    Hearthwood: hearthwood
+    Dew Theory: dew-theory
+    Tangent Tonic: tangent-tonic
+  default_store: hearthwood

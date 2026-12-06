@@ -4,10 +4,15 @@
  * and the connectors. Output for people goes to stdout; logs go to stderr, which
  * keeps stdout clean for the MCP stdio transport.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { importAdsCsv, type Platform } from './connectors/ads-csv.js';
+import { QuickBooksClient, syncQuickBooks } from './connectors/quickbooks.js';
+import { adminApi, checkShopify, syncShopify, type GraphQL } from './connectors/shopify.js';
+import { cliTransport } from './connectors/shopify-cli.js';
+import { loadStores, shopifyTokenEnv } from './connectors/stores.js';
 import { loadConfig, loadDotEnv, ROOT, type Config } from './config.js';
 import { MetricsEngine, UserError } from './metrics/engine.js';
 import { startHttp } from './mcp/http.js';
@@ -26,6 +31,12 @@ const HELP = `shop-metrics ${VERSION}: ask Claude about your store's numbers, wi
 Warehouse
   build [--sample]                 Load staging CSVs into warehouse.duckdb (data/live, or data/sample with --sample)
   sample                           Regenerate the sample data in data/sample (deterministic)
+
+Connectors (write staging CSVs to data/live; then run build)
+  check shopify [--store id] [--via-cli]   Can the token see the store? Which read scopes are missing?
+  sync shopify [--store id] [--since 2025-11-24] [--via-cli] [--include-test]
+  sync quickbooks [--since 2025-11-24]     Invoices and payments, for AR aging
+  import-ads <export.csv> --store id [--platform meta|google]
 
 Ask (the same answers the MCP tools give)
   list                             List the metrics
@@ -46,6 +57,12 @@ MCP server
 
 Environment: SHOP_METRICS_WAREHOUSE, SHOP_METRICS_METRICS, SHOP_METRICS_AS_OF, SHOP_METRICS_AUDIT_LOG (or "off").
 Periods: 2026-W47, 2026-11, 2026-Q3, 2026, 2026-10-01..2026-10-31, last_week, last_month, last_28_days, ...`;
+
+function oneYearAgo(): string {
+  const d = new Date();
+  d.setUTCFullYear(d.getUTCFullYear() - 1);
+  return d.toISOString().slice(0, 10);
+}
 
 async function withEngine<T>(cfg: Config, fn: (e: MetricsEngine) => Promise<T>): Promise<T> {
   const engine = await MetricsEngine.open({ warehouse: cfg.warehouse, metrics: cfg.metrics, asOf: cfg.asOf });
@@ -84,6 +101,11 @@ export async function main(argv: string[]): Promise<void> {
       out: { type: 'string', default: 'out' },
       email: { type: 'string' },
       model: { type: 'string' },
+      store: { type: 'string' },
+      since: { type: 'string' },
+      'via-cli': { type: 'boolean' },
+      'include-test': { type: 'boolean' },
+      platform: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -105,6 +127,67 @@ export async function main(argv: string[]): Promise<void> {
       print(`Built ${s.path} from ${s.files.length} files. Orders cover ${s.coverage.from} to ${s.coverage.to}.`);
       for (const [t, n] of Object.entries(s.rows)) print(`  ${t.padEnd(17)} ${n.toLocaleString('en-US')}`);
       for (const w of s.warnings) print(`  warning: ${w}`);
+      return;
+    }
+    case 'check':
+    case 'sync': {
+      const what = args[0];
+      const live = join(ROOT, 'data/live');
+      const since = o.since ?? oneYearAgo();
+      if (what === 'shopify') {
+        const stores = loadStores(join(ROOT, 'stores.yml')).stores.filter((st) => st.shopify && (!o.store || st.id === o.store));
+        if (!stores.length) throw new UserError(o.store ? `No Shopify store '${o.store}' in stores.yml.` : 'No Shopify stores in stores.yml.');
+        for (const st of stores) {
+          const shop = st.shopify!.shop;
+          const api: GraphQL = o['via-cli'] ? cliTransport({ shop }) : adminApi({ shop, token: process.env[shopifyTokenEnv(st.id)] ?? '' });
+          if (command === 'check') {
+            const c = await checkShopify(api);
+            print(`${st.id}: ${c.shop.name} (${c.shop.myshopifyDomain}, ${c.shop.ianaTimezone}, ${c.shop.currencyCode})`);
+            print(c.missing.length ? `  missing scopes: ${c.missing.join(', ')}` : '  all read scopes present');
+            continue;
+          }
+          const r = await syncShopify(api, st.id, { since, includeTest: o['include-test'] });
+          const files = writeStaging(join(live, `shopify-${st.id}`), r.rows, { merge: true });
+          print(`${st.id}: ${r.orders} orders since ${since} -> ${files.length} files in data/live/shopify-${st.id}`);
+          for (const w of r.warnings) print(`  warning: ${w}`);
+        }
+        return;
+      }
+      if (what === 'quickbooks' && command === 'sync') {
+        const qbo = loadStores(join(ROOT, 'stores.yml')).quickbooks;
+        if (!qbo) throw new UserError('Add a quickbooks section to stores.yml first.');
+        const tokenFile = join(live, 'quickbooks/.refresh-token');
+        const client = new QuickBooksClient(
+          {
+            realmId: process.env.QBO_REALM_ID ?? '',
+            clientId: process.env.QBO_CLIENT_ID ?? '',
+            clientSecret: process.env.QBO_CLIENT_SECRET ?? '',
+            refreshToken: existsSync(tokenFile) ? readFileSync(tokenFile, 'utf8').trim() : (process.env.QBO_REFRESH_TOKEN ?? ''),
+            environment: qbo.environment,
+          },
+          {
+            onRefreshToken: (t) => {
+              mkdirSync(join(live, 'quickbooks'), { recursive: true });
+              writeFileSync(tokenFile, t, { mode: 0o600 });
+            },
+          },
+        );
+        const r = await syncQuickBooks(client, { by: qbo.store_by, stores: qbo.stores, default: qbo.default_store }, { since });
+        writeStaging(join(live, 'quickbooks'), r.rows, { merge: true });
+        print(`QuickBooks: ${r.counts.invoices} invoices, ${r.counts.payments} payments since ${since} -> data/live/quickbooks`);
+        for (const w of r.warnings) print(`  warning: ${w}`);
+        return;
+      }
+      throw new UserError(`Use \`${command} shopify\`${command === 'sync' ? ' or `sync quickbooks`' : ''}.`);
+    }
+    case 'import-ads': {
+      const file = args[0];
+      if (!file || !o.store) throw new UserError('import-ads <export.csv> --store <store id>');
+      const r = importAdsCsv(readFileSync(file), o.store, o.platform as Platform | undefined);
+      const dir = join(ROOT, 'data/live', `${r.platform}-${o.store}`);
+      writeStaging(dir, { ad_spend: r.rows }, { merge: true });
+      const dates = r.rows.map((x) => x.date!).sort();
+      print(`${r.platform}: ${r.rows.length} day-campaign rows (${dates[0]} to ${dates.at(-1)}) -> data/live/${r.platform}-${o.store}`);
       return;
     }
     case 'list':
@@ -187,6 +270,7 @@ export async function main(argv: string[]): Promise<void> {
 }
 
 main(process.argv.slice(2)).catch((err) => {
-  console.error(err instanceof UserError || (err instanceof Error && /^(No warehouse|Bad environment|.*is not valid)/.test(err.message)) ? err.message : err);
+  // Messages are written to be read; stacks only when asked for.
+  console.error(process.env.DEBUG || !(err instanceof Error) ? err : err.message);
   process.exit(1);
 });
