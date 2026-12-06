@@ -22,7 +22,9 @@ export const DEFAULT_MODEL = 'claude-sonnet-5-5';
 const PRICES: Record<string, [number, number]> = { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10] };
 
 export const SummarySchema = z.object({
-  headline: z.string().describe('One line, at most 16 words, naming the most important thing that happened.'),
+  headline: z
+    .string()
+    .describe('One line, at most 16 words, naming the most important thing that happened. Each claim names its store and its metric as the facts do, and is stated in a point below.'),
   points: z
     .array(z.object({ text: z.string(), facts: z.array(z.string()).min(1) }))
     .min(1)
@@ -36,6 +38,9 @@ You get numbered facts. Write a headline and 2 to 5 points:
 - Lead with what needs attention this week and the likely cause the facts give. Then good news. Skip what didn't change.
 - Use only numbers that appear in the facts, written exactly as they appear. Do not calculate new numbers.
 - Every point lists the ids of the facts it uses.
+- Name every metric the way its fact does: "refund rate", "gross margin", "platform ROAS", "blended ROAS", "net sales", "average order value". Never write a bare "returns", "return" or "performance": a reader can't tell refunds from ad return.
+- Say only what the facts state. A store's number belongs to the store: when a fact names a campaign, product or discount code as the largest driver, call it the driver of the store's change, not the owner of the number. Don't add causes the facts don't give.
+- The headline follows the same rules. Each claim in it names the store, the metric as its fact names it, and the direction, and is also stated in a point. Don't join different metrics under one verb.
 - Plain words a store owner uses. No jargon like "z-score" or "MAD"; say "usual" for the median of recent weeks.
 - If a fact says a move is neither good nor bad by itself, say what it caused instead of judging it.`;
 
