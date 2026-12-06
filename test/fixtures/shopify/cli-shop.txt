@@ -4,7 +4,7 @@
       "name": "Hearthwood Coffee",
       "ianaTimezone": "America/Phoenix",
       "currencyCode": "USD",
-      "myshopifyDomain": "hearthwood-coffee-demo.myshopify.com"
+      "myshopifyDomain": "hearthwood-coffee.myshopify.com"
     }
   },
   "extensions": {

@@ -120,8 +120,9 @@ describe('helpers', () => {
   });
 
   it('reads the Shopify CLI output, success and error (recorded from a live dev store)', () => {
+    // The store's own subdomain is replaced with hearthwood-coffee in the recorded response.
     const ok = parseCliOutput(readFileSync(join(ROOT, 'test/fixtures/shopify/cli-shop.txt'), 'utf8'));
-    expect(ok.data).toEqual({ shop: { name: 'Hearthwood Coffee', ianaTimezone: 'America/Phoenix', currencyCode: 'USD', myshopifyDomain: 'hearthwood-coffee-demo.myshopify.com' } });
+    expect(ok.data).toEqual({ shop: { name: 'Hearthwood Coffee', ianaTimezone: 'America/Phoenix', currencyCode: 'USD', myshopifyDomain: 'hearthwood-coffee.myshopify.com' } });
     const denied = parseCliOutput(readFileSync(join(ROOT, 'test/fixtures/shopify/cli-access-denied.txt'), 'utf8'));
     expect(denied.errors?.[0]?.extensions?.code).toBe('ACCESS_DENIED');
   });
