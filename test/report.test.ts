@@ -20,6 +20,8 @@ beforeAll(async () => {
 afterAll(() => engine.close());
 
 const context = () => promptFor(report).split('\n')[0]!;
+/** The id of the fact about Dew Theory's refund rate, wherever it lands in the list. */
+const dewRefunds = () => report.facts.find((f) => f.text.startsWith('Dew Theory, refund rate:'))!.id;
 
 describe('weekly report', () => {
   it('flags the planted problems, each with a driver', () => {
@@ -58,7 +60,7 @@ describe('weekly report', () => {
 
 describe('number check on a written summary', () => {
   it('rejects a number that no cited fact contains', () => {
-    const bad = { headline: 'Refunds spiked', points: [{ text: 'Dew Theory refunds tripled to $9,999.', facts: ['F11'] }] };
+    const bad = { headline: 'Refunds spiked', points: [{ text: 'Dew Theory refunds tripled to $9,999.', facts: [dewRefunds()] }] };
     expect(checkSummary(bad, report.facts, context())[0]).toContain('"$9,999"');
   });
 
@@ -88,11 +90,11 @@ describe('recording and replay', () => {
 
   it('records one call with its request, usage and cost, then replays it without a client', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'shop-metrics-rec-'));
-    const summary = { headline: 'Dew Theory refunds jumped', points: [{ text: 'Dew Theory refund rate was 13.9% against a usual 2.8%.', facts: ['F11'] }] };
+    const summary = { headline: 'Dew Theory refunds jumped', points: [{ text: 'Dew Theory refund rate was 13.9% against a usual 2.8%.', facts: [dewRefunds()] }] };
     const seen: { params?: any } = {};
     const rec = await recordNarrative(report, dir, { client: stubClient(summary, seen) });
     expect(seen.params).toMatchObject({ model: 'claude-opus-5-5', fallbacks: 'default', output_config: { effort: 'medium' } });
-    expect(seen.params.messages[0].content).toContain('F11: Dew Theory, refund rate: 13.9%');
+    expect(seen.params.messages[0].content).toContain(`${dewRefunds()}: Dew Theory, refund rate: 13.9%`);
     expect(rec.cost_usd).toBe(0.028); // 3,000 x $4/M + 800 x $20/M
 
     const replay = replayNarrative(report, dir);
@@ -123,7 +125,7 @@ describe('output', () => {
   it('renders HTML with the summary, the flags, the facts and the SQL', () => {
     const html = renderReportHtml(report, replayNarrative(report, mkdtempSync(join(tmpdir(), 'x-'))));
     expect(html).toContain('Week of 16–22 Nov 2026');
-    expect(html).toContain('id="F11"');
+    expect(html).toContain(`id="${dewRefunds()}"`);
     expect(html).toContain('WITH sales_totals AS');
     expect(html).not.toMatch(/undefined|NaN|\[object Object\]/);
   });
