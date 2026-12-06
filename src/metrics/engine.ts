@@ -407,7 +407,9 @@ export class MetricsEngine {
           segment: String(r[d]),
           value: num(r.value),
           compare_value: num(r.compare_value),
+          numerator: num(r.numerator),
           denominator: num(r.denominator),
+          compare_numerator: num(r.compare_numerator),
           compare_denominator: num(r.compare_denominator),
         }));
         if (metric.kind !== 'ratio') out[d] = decomposeSum(d, rows, totalChange);

@@ -27,7 +27,9 @@ function stubIntuit(script: { tokenStatus?: number; firstQuery401?: boolean } = 
       return json(fixture('fault-401'), 401);
     }
     const q = new URL(url).searchParams.get('query') ?? '';
+    if (q.startsWith("SELECT * FROM Invoice WHERE Balance > '0'")) return json(fixture('open-invoice-query'));
     if (q.startsWith('SELECT * FROM Invoice')) return json(fixture('invoice-query'));
+    if (q.startsWith('SELECT * FROM Payment WHERE Id IN')) return json(fixture('older-payment-query'));
     if (q.startsWith('SELECT * FROM Payment')) return json(fixture('payment-query'));
     return json(fixture('fault-validation'), 400);
   }) as unknown as typeof fetch;
@@ -51,7 +53,19 @@ describe('QuickBooksClient', () => {
     expect(invoices!.init.headers).toMatchObject({ authorization: `Bearer ${fixture('token').access_token}`, accept: 'application/json' });
     // Intuit rotated the refresh token; the new one is handed back to be saved.
     expect(rotated).toEqual(['AB11780000000rotatedRefreshTokenForTests']);
-    expect(r.counts).toEqual({ invoices: 3, payments: 2 });
+    expect(r.counts).toEqual({ invoices: 4, payments: 3 });
+  });
+
+  it('keeps open invoices older than the window, with the older payments they link to', async () => {
+    const stub = stubIntuit();
+    const r = await syncQuickBooks(new QuickBooksClient(creds(), { fetch: stub.fetch }), mapping, { since: '2026-08-01' });
+    const queries = stub.calls.filter((c) => c.url.includes('/query')).map((c) => new URL(c.url).searchParams.get('query'));
+    expect(queries).toContain("SELECT * FROM Invoice WHERE Balance > '0' STARTPOSITION 1 MAXRESULTS 1000");
+    expect(queries).toContain("SELECT * FROM Payment WHERE Id IN ('3990') STARTPOSITION 1 MAXRESULTS 1000");
+    const old = r.rows.invoices.find((i) => i.invoice_id === '61')!;
+    expect(old).toMatchObject({ customer: 'Corner Pantry Co.', txn_date: '2025-06-02', total: 940 });
+    const paid = r.rows.invoice_payments.filter((p) => p.invoice_id === '61').reduce((s, p) => s + (p.amount ?? 0), 0);
+    expect(940 - paid).toBe(640); // the Balance QuickBooks reports for it
   });
 
   it('refreshes an expired access token once and retries', async () => {

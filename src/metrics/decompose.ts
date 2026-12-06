@@ -5,13 +5,18 @@
  *
  * Sums: contribution = the segment's own change.
  *
- * Ratios (AOV, refund rate, ROAS): the total is a weighted average of segment
- * rates, R = sum(w_i * r_i), with w_i the segment's share of the denominator.
- * Each segment's contribution splits into
+ * Ratios (AOV, refund rate, ROAS): R = N / D, so each segment adds n_i / D.
+ * A segment's contribution is
+ *   n1_i / D1  -  n0_i / D0  -  R0 * (w1_i - w0_i)
+ * where w_i = d_i / D is its share of the denominator. The last term sums to
+ * zero across segments, so contributions add up to R1 - R0 exactly, including
+ * segments with a numerator but no denominator (refunds of a product that sold
+ * nothing this week, order-level refunds). Where a segment has a rate in both
+ * periods, the contribution splits into
  *   rate effect  w1_i * (r1_i - r0_i)        its own rate moved
  *   mix effect   (w1_i - w0_i) * (r0_i - R0)  its weight moved, measured against the old average
- * Measuring mix against the old average R0 means a cheap segment that grows
- * (a leaked discount code) shows up as pulling AOV down, instead of smearing the
+ * Measuring mix against the old average means a cheap segment that grows (a
+ * leaked discount code) shows up as pulling AOV down, instead of smearing the
  * drop across every other segment.
  */
 
@@ -19,7 +24,9 @@ export interface SegmentRow {
   segment: string;
   value: number | null;
   compare_value: number | null;
+  numerator?: number | null;
   denominator?: number | null;
+  compare_numerator?: number | null;
   compare_denominator?: number | null;
 }
 
@@ -65,12 +72,12 @@ export function decomposeRatio(dimension: string, rows: SegmentRow[], totalChang
     .map((r) => {
       const w1 = den1 ? (r.denominator ?? 0) / den1 : 0;
       const w0 = den0 ? (r.compare_denominator ?? 0) / den0 : 0;
-      const has1 = r.value !== null && w1 > 0;
-      const has0 = r.compare_value !== null && w0 > 0;
-      const ref = has0 ? r.compare_value! : has1 ? r.value! : compareTotal;
-      const rate = has0 && has1 ? w1 * (r.value! - r.compare_value!) : 0;
-      const mix = (w1 - w0) * (ref - compareTotal);
-      const contribution = rate + mix;
+      const n1 = den1 ? (r.numerator ?? 0) / den1 : 0;
+      const n0 = den0 ? (r.compare_numerator ?? 0) / den0 : 0;
+      const contribution = n1 - n0 - compareTotal * (w1 - w0);
+      const both = r.value !== null && r.compare_value !== null && w1 > 0 && w0 > 0;
+      const rate = both ? w1 * (r.value! - r.compare_value!) : 0;
+      const mix = contribution - rate;
       return {
         dimension, segment: r.segment, value: r.value, compare_value: r.compare_value, contribution,
         share: totalChange ? contribution / totalChange : null, weight: w0, rate_effect: rate, mix_effect: mix,

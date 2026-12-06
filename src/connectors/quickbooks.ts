@@ -190,24 +190,38 @@ export function mapReceivables(invoices: QboInvoice[], payments: QboPayment[], m
   }
   if (unmapped.size) warnings.push(`Skipped invoices with no store for ${mapping.by} ${[...unmapped].join(', ')}; add them to quickbooks.stores in stores.yml or set default_store.`);
 
-  const known = new Set(rows.map((r) => r.invoice_id));
+  // Every payment applied to an invoice is kept, including invoices an earlier sync loaded:
+  // staging files merge, and the warehouse joins payments to whatever invoices it has.
   const applied: Row<'invoice_payments'>[] = [];
   for (const p of payments) {
     for (const line of p.Line) {
       for (const t of line.LinkedTxn) {
-        if (t.TxnType === 'Invoice' && known.has(t.TxnId)) {
-          applied.push({ payment_id: p.Id, invoice_id: t.TxnId, txn_date: p.TxnDate, amount: line.Amount });
-        }
+        if (t.TxnType === 'Invoice') applied.push({ payment_id: p.Id, invoice_id: t.TxnId, txn_date: p.TxnDate, amount: line.Amount });
       }
     }
   }
   return { rows: { invoices: rows, invoice_payments: applied } satisfies Rows, warnings };
 }
 
-/** Invoices dated on or after `since`, and every payment that touches them. */
+/**
+ * Invoices dated on or after `since`, plus every invoice still open however old
+ * (the oldest debts are the point of AR aging), and every payment applied to
+ * them: those dated in the window, and older ones the invoices link to.
+ */
 export async function syncQuickBooks(client: QuickBooksClient, mapping: StoreMapping, opts: { since: string }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.since)) throw new QuickBooksError(`since must be YYYY-MM-DD, got '${opts.since}'.`);
-  const invoices = await client.all('Invoice', QboInvoice, `TxnDate >= '${opts.since}'`);
+  const byId = new Map<string, QboInvoice>();
+  for (const inv of await client.all('Invoice', QboInvoice, `TxnDate >= '${opts.since}'`)) byId.set(inv.Id, inv);
+  for (const inv of await client.all('Invoice', QboInvoice, "Balance > '0'")) byId.set(inv.Id, inv);
+  const invoices = [...byId.values()];
+
   const payments = await client.all('Payment', QboPayment, `TxnDate >= '${opts.since}'`);
+  const have = new Set(payments.map((p) => p.Id));
+  const older = [...new Set(invoices.flatMap((i) => (i.LinkedTxn ?? []).filter((t) => t.TxnType === 'Payment').map((t) => t.TxnId)))]
+    .filter((id) => !have.has(id) && /^\d+$/.test(id));
+  for (let i = 0; i < older.length; i += 100) {
+    const ids = older.slice(i, i + 100).map((id) => `'${id}'`).join(', ');
+    payments.push(...(await client.all('Payment', QboPayment, `Id IN (${ids})`)));
+  }
   return { ...mapReceivables(invoices, payments, mapping), counts: { invoices: invoices.length, payments: payments.length } };
 }

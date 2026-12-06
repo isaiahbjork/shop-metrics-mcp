@@ -17,11 +17,11 @@ describe('decomposeSum', () => {
 
 describe('decomposeRatio', () => {
   // AOV by discount code: a cheap code grows from 2 orders to 100.
-  const rows = [
-    { segment: '(none)', value: 36, compare_value: 35, denominator: 280, compare_denominator: 290 },
-    { segment: 'LEAK40', value: 13, compare_value: 14, denominator: 100, compare_denominator: 2 },
-    { segment: 'NEW', value: 30, compare_value: 31, denominator: 20, compare_denominator: 0 },
-  ];
+  const seg = (segment: string, value: number | null, compare_value: number | null, d1: number, d0: number) => ({
+    segment, value, compare_value, denominator: d1, compare_denominator: d0,
+    numerator: (value ?? 0) * d1, compare_numerator: (compare_value ?? 0) * d0,
+  });
+  const rows = [seg('(none)', 36, 35, 280, 290), seg('LEAK40', 13, 14, 100, 2), seg('NEW', 30, null, 20, 0)];
   const ratio = (num: number[], den: number[]) => num.reduce((a, b) => a + b, 0) / den.reduce((a, b) => a + b, 0);
   const r1 = ratio([36 * 280, 13 * 100, 30 * 20], [280, 100, 20]);
   const r0 = ratio([35 * 290, 14 * 2], [290, 2]);
@@ -39,8 +39,19 @@ describe('decomposeRatio', () => {
     expect(Math.abs(top!.mix_effect!)).toBeGreaterThan(Math.abs(top!.rate_effect!));
   });
 
+  it('still adds up when a segment has a numerator but no denominator', () => {
+    // Refund rate: SPF refunds $10 per $100 of sales both weeks, plus $5 of order-level refunds this week.
+    const refunds = [
+      { segment: 'SPF', value: 0.1, compare_value: 0.1, numerator: 10, compare_numerator: 10, denominator: 100, compare_denominator: 100 },
+      { segment: '(order level)', value: null, compare_value: null, numerator: 5, compare_numerator: 0, denominator: 0, compare_denominator: 0 },
+    ];
+    const out = decomposeRatio('product', refunds, 0.05, 0.1)!;
+    expect(sum(out)).toBeCloseTo(0.05, 12);
+    expect(out[0]).toMatchObject({ segment: '(order level)', share: 1 });
+  });
+
   it('declines to split when a segment has a negative denominator', () => {
-    const refundsOutranSales = [...rows, { segment: 'X', value: 2, compare_value: 1, denominator: -5, compare_denominator: 10 }];
+    const refundsOutranSales = [...rows, seg('X', 2, 1, -5, 10)];
     expect(decomposeRatio('product', refundsOutranSales, 0, r0)).toBeNull();
   });
 });

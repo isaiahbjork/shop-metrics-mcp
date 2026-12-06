@@ -39,12 +39,13 @@ describe('syncShopify', () => {
   it('pages through orders and maps them onto the warehouse schema', async () => {
     const stub = stubShopify();
     const api = adminApi({ shop: 'hearthwood-coffee.myshopify.com', token: 'shpat_test', fetch: stub.fetch });
-    const r = await syncShopify(api, 'hearthwood', { since: '2026-11-01' });
+    const r = await syncShopify(api, 'hearthwood', { updatedSince: '2026-11-01' });
 
     expect(stub.calls[0]!.url).toBe('https://hearthwood-coffee.myshopify.com/admin/api/2026-10/graphql.json');
     expect(stub.calls[0]!.headers['x-shopify-access-token']).toBe('shpat_test');
-    expect(stub.calls.find((c) => c.query.includes('query Orders'))!.variables.query).toBe('created_at:>=2026-11-01 AND test:false');
+    expect(stub.calls.find((c) => c.query.includes('query Orders'))!.variables.query).toBe("updated_at:>='2026-11-01' AND test:false");
     expect(r.orders).toBe(3);
+    expect(r.syncedThrough).toBe('2026-11-21T17:40:03Z');
 
     const [o1, o2, o3] = r.rows.orders!;
     // 03:30 UTC on the 17th is 22:30 on the 16th in New York.
@@ -68,7 +69,7 @@ describe('syncShopify', () => {
 
   it('produces rows the warehouse and the metrics layer accept', async () => {
     const api = adminApi({ shop: 'hearthwood-coffee.myshopify.com', token: 'shpat_test', fetch: stubShopify().fetch });
-    const r = await syncShopify(api, 'hearthwood', { since: '2026-11-01' });
+    const r = await syncShopify(api, 'hearthwood', { updatedSince: '2026-11-01' });
     const dir = mkdtempSync(join(tmpdir(), 'shop-metrics-shopify-'));
     writeStaging(join(dir, 'live/shopify-hearthwood'), r.rows);
     const s = await buildWarehouse([join(dir, 'live')], join(dir, 'w.duckdb'));
@@ -86,7 +87,7 @@ describe('adminApi', () => {
     const sleeps: number[] = [];
     const stub = stubShopify({ Orders: [fixture('throttled')] });
     const api = adminApi({ shop: 'hearthwood-coffee.myshopify.com', token: 't', fetch: stub.fetch, sleep: async (ms) => void sleeps.push(ms) });
-    const r = await syncShopify(api, 'hearthwood', { since: '2026-11-01' });
+    const r = await syncShopify(api, 'hearthwood', { updatedSince: '2026-11-01' });
     expect(r.orders).toBe(3);
     expect(sleeps).toEqual([2000]); // (320 requested - 120 available) / 100 per second
   });

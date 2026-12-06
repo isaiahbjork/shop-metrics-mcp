@@ -146,9 +146,14 @@ export async function main(argv: string[]): Promise<void> {
             print(c.missing.length ? `  missing scopes: ${c.missing.join(', ')}` : '  all read scopes present');
             continue;
           }
-          const r = await syncShopify(api, st.id, { since, includeTest: o['include-test'] });
-          const files = writeStaging(join(live, `shopify-${st.id}`), r.rows, { merge: true });
-          print(`${st.id}: ${r.orders} orders since ${since} -> ${files.length} files in data/live/shopify-${st.id}`);
+          // Incremental by default: from the last sync's high-water mark, else --since, else a year back.
+          const dir = join(live, `shopify-${st.id}`);
+          const mark = join(dir, '.synced-through');
+          const from = o.since ?? (existsSync(mark) ? readFileSync(mark, 'utf8').trim() : since);
+          const r = await syncShopify(api, st.id, { updatedSince: from, includeTest: o['include-test'] });
+          const files = writeStaging(dir, r.rows, { merge: true });
+          if (r.syncedThrough) writeFileSync(mark, r.syncedThrough);
+          print(`${st.id}: ${r.orders} orders updated since ${from} -> ${files.length} files in data/live/shopify-${st.id}`);
           for (const w of r.warnings) print(`  warning: ${w}`);
         }
         return;

@@ -1,0 +1,45 @@
+{
+  "QueryResponse": {
+    "Payment": [
+      {
+        "CustomerRef": {
+          "value": "52",
+          "name": "Corner Pantry Co."
+        },
+        "DepositToAccountRef": {
+          "value": "35"
+        },
+        "TotalAmt": 300.0,
+        "UnappliedAmt": 0,
+        "ProcessPayment": false,
+        "domain": "QBO",
+        "sparse": false,
+        "Id": "3990",
+        "SyncToken": "0",
+        "MetaData": {
+          "CreateTime": "2025-07-15T12:02:11-07:00",
+          "LastUpdatedTime": "2025-07-15T12:02:11-07:00"
+        },
+        "TxnDate": "2025-07-15",
+        "CurrencyRef": {
+          "value": "USD",
+          "name": "United States Dollar"
+        },
+        "Line": [
+          {
+            "Amount": 300.0,
+            "LinkedTxn": [
+              {
+                "TxnId": "61",
+                "TxnType": "Invoice"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "startPosition": 1,
+    "maxResults": 1
+  },
+  "time": "2026-11-23T06:05:13.611-08:00"
+}

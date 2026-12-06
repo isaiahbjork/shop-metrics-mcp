@@ -10,6 +10,7 @@
           "id": "gid://shopify/Order/6123450001",
           "name": "#1042",
           "createdAt": "2026-11-17T03:30:12Z",
+          "updatedAt": "2026-11-17T03:30:12Z",
           "cancelledAt": null,
           "sourceName": "web",
           "discountCodes": [
@@ -106,6 +107,7 @@
           "id": "gid://shopify/Order/6123450002",
           "name": "#1043",
           "createdAt": "2026-11-18T15:05:00Z",
+          "updatedAt": "2026-11-21T17:40:03Z",
           "cancelledAt": null,
           "sourceName": "pos",
           "discountCodes": [],

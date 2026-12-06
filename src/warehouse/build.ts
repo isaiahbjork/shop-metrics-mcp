@@ -14,6 +14,15 @@ export interface BuildSummary {
   warnings: string[];
 }
 
+/** Orders a connector couldn't classify: new if it's the customer's earliest order we have, else returning. */
+const FILL_CUSTOMER_TYPE = `
+  UPDATE orders SET customer_type = f.t
+  FROM (SELECT order_id,
+               CASE WHEN row_number() OVER (PARTITION BY store_id, customer_id ORDER BY created_at, order_id) = 1
+                    THEN 'new' ELSE 'returning' END AS t
+        FROM orders WHERE customer_id IS NOT NULL) f
+  WHERE orders.order_id = f.order_id AND orders.customer_type IS NULL`;
+
 const quote = (s: string) => `'${s.replaceAll("'", "''")}'`;
 
 export function stagingFiles(dirs: string[], table: TableName): string[] {
@@ -44,6 +53,7 @@ export async function buildWarehouse(dirs: string[], out: string): Promise<Build
         );
         files.push(file);
       }
+      if (table === 'orders') await conn.run(FILL_CUSTOMER_TYPE);
       const count = await conn.runAndReadAll(`SELECT count(*)::INTEGER AS n FROM ${table}`);
       rows[table] = Number(count.getRowObjectsJson()[0]!.n);
     }

@@ -5,7 +5,8 @@
  * scopes; it never sends a mutation.
  *
  * Scopes: read_orders (+ read_all_orders for orders older than 60 days),
- * read_products, read_inventory (unit costs), read_returns (return reasons).
+ * read_customers (the order's customer), read_products, read_inventory (unit
+ * costs), read_returns (return reasons).
  */
 import { z } from 'zod';
 import type { Row, Rows } from '../warehouse/schema.js';
@@ -73,7 +74,7 @@ export async function run<T>(api: GraphQL, schema: z.ZodType<T>, query: string, 
     const denied = res.errors.find((e) => e.extensions?.code === 'ACCESS_DENIED');
     if (denied) {
       throw new ShopifyError(
-        `${denied.message} The token needs read_orders (and read_all_orders for orders older than 60 days), read_products, read_inventory and read_returns.`,
+        `${denied.message} The token needs ${REQUIRED_SCOPES.join(', ')} (read_all_orders for orders older than 60 days).`,
       );
     }
     throw new ShopifyError(`Shopify GraphQL error: ${res.errors.map((e) => e.message).join('; ')}`);
@@ -87,7 +88,7 @@ export async function run<T>(api: GraphQL, schema: z.ZodType<T>, query: string, 
 
 export const SHOP_QUERY = `query Shop { shop { name ianaTimezone currencyCode myshopifyDomain } }`;
 export const SCOPES_QUERY = `query Scopes { currentAppInstallation { accessScopes { handle } } }`;
-export const REQUIRED_SCOPES = ['read_orders', 'read_all_orders', 'read_products', 'read_inventory', 'read_returns'] as const;
+export const REQUIRED_SCOPES = ['read_orders', 'read_all_orders', 'read_customers', 'read_products', 'read_inventory', 'read_returns'] as const;
 
 const LINE_FIELDS = `id title quantity
   originalTotalSet { shopMoney { amount } }
@@ -96,10 +97,10 @@ const LINE_FIELDS = `id title quantity
   variant { inventoryItem { unitCost { amount } } }`;
 
 export const ORDERS_QUERY = `query Orders($cursor: String, $query: String) {
-  orders(first: 25, after: $cursor, query: $query, sortKey: CREATED_AT) {
+  orders(first: 25, after: $cursor, query: $query, sortKey: UPDATED_AT) {
     pageInfo { hasNextPage endCursor }
     nodes {
-      id name createdAt cancelledAt sourceName discountCodes test
+      id name createdAt updatedAt cancelledAt sourceName discountCodes test
       customer { id }
       customerJourneySummary { customerOrderIndex }
       totalShippingPriceSet { shopMoney { amount } }
@@ -155,6 +156,7 @@ export const OrderNode = z.object({
   id: z.string(),
   name: z.string(),
   createdAt: z.string(),
+  updatedAt: z.string(),
   cancelledAt: z.string().nullable(),
   sourceName: z.string().nullable(),
   discountCodes: z.array(z.string()),
@@ -263,8 +265,10 @@ export function mapOrder(o: OrderNode, storeId: string, timeZone: string, allLin
       order_date: orderDate,
       channel: channelOf(o.sourceName),
       customer_id: o.customer?.id ?? null,
-      // Shopify counts the order's position in the customer's history; guest checkouts have none and count as new.
-      customer_type: index === undefined || index === null || index <= 1 ? 'new' : 'returning',
+      // Online-store orders carry their position in the customer's history. POS, draft and
+      // subscription orders don't; `build` works those out from the customer's earliest order.
+      // A guest checkout has no customer and counts as new.
+      customer_type: typeof index === 'number' ? (index <= 1 ? 'new' : 'returning') : o.customer ? null : 'new',
       discount_code: o.discountCodes[0] ?? null,
       gross_sales: cents(lines.reduce((s, l) => s + (l.gross_sales ?? 0), 0)),
       discounts: cents(lines.reduce((s, l) => s + (l.discounts ?? 0), 0)),
@@ -293,17 +297,28 @@ export interface SyncResult {
   rows: Rows;
   shop: z.infer<typeof ShopData>['shop'];
   orders: number;
+  /** The latest updatedAt seen: pass it as `updatedSince` next time to fetch only what changed. */
+  syncedThrough: string | null;
   warnings: string[];
 }
 
-/** Every order created on or after `since` (YYYY-MM-DD). Test orders are skipped unless asked for. */
-export async function syncShopify(api: GraphQL, storeId: string, opts: { since: string; includeTest?: boolean }): Promise<SyncResult> {
+const REFUND_CAP = 5;
+const REFUND_LINE_CAP = 20;
+
+/**
+ * Every order updated at or after `updatedSince` (a date or an ISO timestamp), so
+ * refunds and cancellations on older orders come through too. Test orders are
+ * skipped unless asked for.
+ */
+export async function syncShopify(api: GraphQL, storeId: string, opts: { updatedSince: string; includeTest?: boolean }): Promise<SyncResult> {
   const { shop } = await run(api, ShopData, SHOP_QUERY);
   const rows = { stores: [] as Row<'stores'>[], orders: [] as Row<'orders'>[], order_lines: [] as Row<'order_lines'>[], refunds: [] as Row<'refunds'>[] };
   rows.stores.push({ store_id: storeId, name: shop.name, platform: 'shopify', currency: shop.currencyCode, timezone: shop.ianaTimezone });
-  const search = `created_at:>=${opts.since}${opts.includeTest ? '' : ' AND test:false'}`;
+  const search = `updated_at:>='${opts.updatedSince}'${opts.includeTest ? '' : ' AND test:false'}`;
   let cursor: string | null = null;
   let missingCost = 0;
+  let syncedThrough: string | null = null;
+  const capped: string[] = [];
 
   do {
     const page: z.infer<typeof OrdersData> = await run(api, OrdersData, ORDERS_QUERY, { cursor, query: search });
@@ -316,15 +331,21 @@ export async function syncShopify(api: GraphQL, storeId: string, opts: { since: 
         lines = [...lines, ...extra.order.lineItems.nodes];
         more = extra.order.lineItems.pageInfo;
       }
+      if (o.refunds.length >= REFUND_CAP || o.refunds.some((r) => r.refundLineItems.nodes.length >= REFUND_LINE_CAP)) capped.push(o.name);
       const m = mapOrder(o, storeId, shop.ianaTimezone, lines);
       rows.orders.push(m.order);
       rows.order_lines.push(...m.lines);
       rows.refunds.push(...m.refunds);
       missingCost += m.missingCost;
+      if (!syncedThrough || o.updatedAt > syncedThrough) syncedThrough = o.updatedAt;
     }
     cursor = page.orders.pageInfo.hasNextPage ? page.orders.pageInfo.endCursor : null;
   } while (cursor);
 
-  const warnings = missingCost ? [`${missingCost} line items have no unit cost in Shopify, so their COGS counts as 0 (set Cost per item on those variants).`] : [];
-  return { rows, shop, orders: rows.orders.length, warnings };
+  const warnings: string[] = [];
+  if (missingCost) warnings.push(`${missingCost} line items have no unit cost in Shopify, so their COGS counts as 0 (set Cost per item on those variants).`);
+  if (capped.length) {
+    warnings.push(`${capped.join(', ')}: ${REFUND_CAP}+ refunds or ${REFUND_LINE_CAP}+ refunded lines; only the first ones were read. Check those orders in Shopify.`);
+  }
+  return { rows, shop, orders: rows.orders.length, syncedThrough, warnings };
 }
