@@ -197,7 +197,7 @@ Streamable HTTP at `/mcp`, stateless, behind a bearer token compared in constant
 
 ## Tests
 
-`npm test`: 91 tests, under 30 seconds. They cover the period parser (including to-date comparisons at month ends), the compiler (parameters, joins, refusals), every metric against hand-written SQL, the decomposition's exact sums (including segments with no denominator), the warehouse build, the anomaly flags and their false-positive budget, the report and the summary check (with a stub client standing in for the API), each connector on API-shaped fixtures, and end to end: the server started from `claude_desktop_config.json` over stdio, and over HTTP with and without the token. CI runs typecheck, tests, a sample build and report, and `npm audit`.
+`npm test`: 95 tests, under 30 seconds. They cover the period parser (including to-date comparisons at month ends), the compiler (parameters, joins, refusals), every metric against hand-written SQL, the decomposition's exact sums (including segments with no denominator), driver ranking, the warehouse build and a running server picking up a rebuilt one, the anomaly flags, their shared-cause verdicts and their false-positive budget, a missing ad export, the report and the summary check (with a stub client standing in for the API), each connector on API-shaped fixtures, and end to end: the server started from `claude_desktop_config.json` over stdio, and over HTTP with and without the token. CI runs typecheck, tests, a sample build and report, and `npm audit`.
 
 ## Limits
 
