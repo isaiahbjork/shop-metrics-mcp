@@ -16,8 +16,9 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
 import type { Fact, Summary, WeeklyReport } from './weekly.js';
 
-export const DEFAULT_MODEL = 'claude-opus-5-5';
-/** USD per million tokens (input, output) for the default model. */
+/** A short, fact-bound summary doesn't need Opus; Sonnet writes it well at half the price. `--model` overrides. */
+export const DEFAULT_MODEL = 'claude-sonnet-5-5';
+/** USD per million tokens (input, output). */
 const PRICES: Record<string, [number, number]> = { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10] };
 
 export const SummarySchema = z.object({

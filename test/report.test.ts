@@ -82,7 +82,7 @@ describe('recording and replay', () => {
         messages: {
           parse: async (params: unknown) => {
             seen.params = params;
-            return { model: 'claude-opus-5-5', stop_reason: 'end_turn', parsed_output: summary, usage: { input_tokens: 3000, output_tokens: 800 }, content: [] };
+            return { model: 'claude-sonnet-5-5', stop_reason: 'end_turn', parsed_output: summary, usage: { input_tokens: 3000, output_tokens: 800 }, content: [] };
           },
         },
       },
@@ -93,9 +93,9 @@ describe('recording and replay', () => {
     const summary = { headline: 'Dew Theory refunds jumped', points: [{ text: 'Dew Theory refund rate was 13.9% against a usual 2.8%.', facts: [dewRefunds()] }] };
     const seen: { params?: any } = {};
     const rec = await recordNarrative(report, dir, { client: stubClient(summary, seen) });
-    expect(seen.params).toMatchObject({ model: 'claude-opus-5-5', fallbacks: 'default', output_config: { effort: 'medium' } });
+    expect(seen.params).toMatchObject({ model: 'claude-sonnet-5-5', fallbacks: 'default', output_config: { effort: 'medium' } });
     expect(seen.params.messages[0].content).toContain(`${dewRefunds()}: Dew Theory, refund rate: 13.9%`);
-    expect(rec.cost_usd).toBe(0.028); // 3,000 x $4/M + 800 x $20/M
+    expect(rec.cost_usd).toBe(0.014); // 3,000 x $2/M + 800 x $10/M
 
     const replay = replayNarrative(report, dir);
     expect(replay.source).toBe('recording');
