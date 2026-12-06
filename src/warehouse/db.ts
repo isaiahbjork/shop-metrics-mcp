@@ -1,5 +1,5 @@
 import { DuckDBInstance, type DuckDBConnection } from '@duckdb/node-api';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 
 export type Params = Record<string, string | number | boolean>;
 export type ResultRow = Record<string, string | number | boolean | null>;
@@ -11,30 +11,48 @@ export class QueryTimeout extends Error {}
 /**
  * The warehouse as the query side sees it. The file is opened READ_ONLY, so no
  * statement from this process can change data, whatever SQL reaches it.
+ *
+ * `build` swaps in a new file by rename; the next query notices the new inode
+ * and reopens, so a long-running server picks up fresh data without a restart.
  */
 export class Warehouse {
+  private instance!: DuckDBInstance;
+  private conn!: DuckDBConnection;
+  private inode = 0;
+
   private constructor(
     readonly path: string,
-    private readonly instance: DuckDBInstance,
-    private readonly conn: DuckDBConnection,
     private readonly timeoutMs: number,
   ) {}
 
   static async open(path: string, opts: { timeoutMs?: number } = {}): Promise<Warehouse> {
-    if (path !== ':memory:' && !existsSync(path)) {
-      throw new Error(`No warehouse at ${path}. Build one first: \`npx shop-metrics build --sample\` (sample data) or \`npx shop-metrics build\` (synced data).`);
+    const w = new Warehouse(path, opts.timeoutMs ?? 10_000);
+    await w.connect();
+    return w;
+  }
+
+  private async connect(): Promise<void> {
+    if (!existsSync(this.path)) {
+      throw new Error(
+        `No warehouse at ${this.path}. Build one first: \`npx shop-metrics build --sample\` (sample data) ` +
+          'or `npx shop-metrics build` (synced data).',
+      );
     }
-    const instance = await DuckDBInstance.create(path, path === ':memory:' ? {} : { access_mode: 'READ_ONLY' });
-    return new Warehouse(path, instance, await instance.connect(), opts.timeoutMs ?? 10_000);
+    this.inode = statSync(this.path).ino;
+    this.instance = await DuckDBInstance.create(this.path, { access_mode: 'READ_ONLY' });
+    this.conn = await this.instance.connect();
   }
 
   async query(sql: string, params: Params = {}): Promise<ResultRow[]> {
+    if (existsSync(this.path) && statSync(this.path).ino !== this.inode) {
+      this.close();
+      await this.connect();
+    }
     const timer = setTimeout(() => this.conn.interrupt(), this.timeoutMs);
     try {
       const reader = await this.conn.runAndReadAll(sql, params);
-      const numeric = reader
-        .columnNames()
-        .filter((_, i) => NUMERIC.test(reader.columnTypes()[i]!.toString()));
+      const types = reader.columnTypes();
+      const numeric = reader.columnNames().filter((_, i) => NUMERIC.test(types[i]!.toString()));
       return reader.getRowObjectsJson().map((row) => {
         const out = row as ResultRow;
         for (const c of numeric) if (out[c] !== null) out[c] = Number(out[c]);

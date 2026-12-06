@@ -55,15 +55,18 @@ sources:
       campaign: a.campaign
 
   receivables:
-    # Open invoice balances as of a date ($as_of). Payments after that date
-    # are ignored, so last month's aging can be rebuilt exactly.
+    # Open invoices as of a date ($as_of). Payments after that date are
+    # ignored, so last month's aging can be rebuilt exactly.
     snapshot: |
-      SELECT i.*, s.name AS store_name,
-             i.total - coalesce((SELECT sum(p.amount) FROM invoice_payments p
-                                 WHERE p.invoice_id = i.invoice_id AND p.txn_date <= $as_of), 0) AS open_balance,
+      SELECT i.invoice_id, i.customer, s.name AS store_name,
+             i.total - coalesce(p.paid, 0) AS open_balance,
              date_diff('day', i.due_date, $as_of) AS days_past_due
-      FROM invoices i JOIN stores s USING (store_id)
+      FROM invoices i
+      JOIN stores s USING (store_id)
+      LEFT JOIN (SELECT invoice_id, sum(amount) AS paid FROM invoice_payments
+                 WHERE txn_date <= $as_of GROUP BY invoice_id) p USING (invoice_id)
       WHERE i.txn_date <= $as_of
+        AND i.total - coalesce(p.paid, 0) > 0.005
     dimensions:
       store: store_name
       customer: customer
@@ -223,7 +226,7 @@ metrics:
     description: Open invoice balance as of the last day of the period, from QuickBooks Online. Split by aging_bucket for AR aging.
     kind: snapshot
     source: receivables
-    sql: sum(open_balance) FILTER (WHERE open_balance > 0.005)
+    sql: sum(open_balance)
     format: currency
     good: down
 
@@ -232,20 +235,32 @@ metrics:
     description: Open invoice balance past its due date, as of the last day of the period.
     kind: snapshot
     source: receivables
-    sql: sum(open_balance) FILTER (WHERE open_balance > 0.005 AND days_past_due > 0)
+    sql: sum(open_balance) FILTER (WHERE days_past_due > 0)
     format: currency
     good: down
 
 # The Monday report: which metrics it checks per store, and when a move is
-# unusual enough to flag. A flag needs both a robust z-score at or above
-# min_z against the store's previous 8 weeks and a move at least min_change
-# from that baseline (relative for amounts, absolute points for rates).
+# unusual enough to flag. A flag needs both:
+#   - a robust z-score of at least min_z against the store's previous
+#     baseline_weeks (median and MAD, so one past spike doesn't hide the next), and
+#   - a move of at least min_change from that median (relative for amounts,
+#     counts and multiples; absolute rate points for percents).
+# noise_floor is the least week-to-week spread assumed, so a run of unusually
+# flat weeks can't make an ordinary wobble look extreme.
+# On the sample data these settings raise 8 flags in 2026-W47 (the planted
+# problems and their knock-on effects) and 16 in the 40 weeks before it, five of
+# them as Tangent Tonic's summer season starts.
 report:
   metrics: [net_sales, orders, aov, new_customers, refund_rate, gross_margin, ad_spend, roas, mer]
   baseline_weeks: 8
-  min_z: 3.0
+  min_z: 3.5
   min_change:
-    currency: 0.12
-    count: 0.12
+    currency: 0.15
+    count: 0.15
     multiple: 0.15
     percent: 0.015
+  noise_floor:
+    currency: 0.07
+    count: 0.07
+    multiple: 0.07
+    percent: 0.002

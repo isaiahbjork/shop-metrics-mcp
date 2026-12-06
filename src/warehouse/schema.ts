@@ -99,7 +99,7 @@ export const SCHEMA = {
 export type TableName = keyof typeof SCHEMA;
 export const TABLES = Object.keys(SCHEMA) as TableName[];
 
-type TsType<T extends ColumnType> = T extends 'BOOLEAN'
+type TsType<T> = T extends 'BOOLEAN'
   ? boolean
   : T extends 'INTEGER' | 'BIGINT' | 'DOUBLE' | 'DECIMAL(12,2)'
     ? number

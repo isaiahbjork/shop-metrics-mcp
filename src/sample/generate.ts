@@ -22,7 +22,7 @@ const DAYS = daysBetween(SAMPLE_START, SAMPLE_END) + 1;
 const LEAK = { start: '2026-11-16', end: '2026-11-22', code: 'FRIENDS40', extraPerDay: 15 };
 const SPF_BATCH = { ordersFrom: '2026-10-19', ordersTo: '2026-11-15', refundFrom: '2026-11-16', refundTo: '2026-11-22', rate: 0.38 };
 const META_TYPO = { start: '2026-11-17', end: '2026-11-22', budget: 3.2, roas: 0.75 };
-const BLUE_FERN_STOPS = '2026-08-10';
+const BLUE_FERN_STOPS = '2026-08-01';
 
 const BFCM: Record<string, number> = {
   '2025-11-24': 1.2, '2025-11-25': 1.2, '2025-11-26': 1.3, '2025-11-27': 1.15,
@@ -217,6 +217,7 @@ function generateReceivables(rng: Random): { invoices: Row<'invoices'>[]; invoic
 
   const invoices: Row<'invoices'>[] = [];
   const payments: { invoice_id: string; txn_date: string; amount: number }[] = [];
+  let blueFernPartial = false;
   drafts.forEach((d, i) => {
     const id = String(130 + i);
     const due = addDays(d.date, d.terms);
@@ -224,7 +225,8 @@ function generateReceivables(rng: Random): { invoices: Row<'invoices'>[]; invoic
 
     if (d.account === 'Blue Fern Market' && d.date >= BLUE_FERN_STOPS) {
       // One partial payment on the oldest unpaid invoice, then nothing.
-      if (d.date < addDays(BLUE_FERN_STOPS, 7)) payments.push({ invoice_id: id, txn_date: '2026-10-06', amount: cents(d.total * 0.4) });
+      if (!blueFernPartial) payments.push({ invoice_id: id, txn_date: '2026-10-06', amount: cents(d.total * 0.4) });
+      blueFernPartial = true;
       return;
     }
     const paid = addDays(due, Math.round(rng.normal(d.payLag, 4)));

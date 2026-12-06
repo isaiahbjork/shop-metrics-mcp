@@ -1,0 +1,154 @@
+/**
+ * The metrics layer against the committed sample data. Expected numbers come
+ * from hand-written SQL, not from the compiler under test.
+ */
+import { DuckDBInstance } from '@duckdb/node-api';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MetricsEngine, UserError } from '../src/metrics/engine.js';
+import { Warehouse } from '../src/warehouse/db.js';
+import { METRICS, sampleWarehouse } from './helpers.js';
+
+let path: string;
+let engine: MetricsEngine;
+let ref: Warehouse;
+beforeAll(async () => {
+  path = await sampleWarehouse();
+  engine = await MetricsEngine.open({ warehouse: path, metrics: METRICS });
+  ref = await Warehouse.open(path);
+});
+afterAll(() => {
+  engine.close();
+  ref.close();
+});
+
+const W47 = { start: '2026-11-16', end: '2026-11-23' };
+const one = async (sql: string) => Number((await ref.query(sql))[0]!.v);
+
+describe('metric', () => {
+  it('matches hand-written SQL for net sales (gross - discounts - returns on the refund date)', async () => {
+    const expected = await one(`
+      SELECT (SELECT sum(l.gross_sales - l.discounts) FROM order_lines l JOIN orders o USING (order_id)
+              WHERE NOT o.cancelled AND l.order_date >= '${W47.start}' AND l.order_date < '${W47.end}')
+           - (SELECT sum(amount) FROM refunds WHERE refund_date >= '${W47.start}' AND refund_date < '${W47.end}') AS v`);
+    const a = await engine.metric({ name: 'net_sales', period: '2026-W47', compare_to: 'none' });
+    expect(a.rows[0]!.value).toBeCloseTo(expected, 2);
+    expect(a.period).toEqual({ label: '2026-W47', start: '2026-11-16', end: '2026-11-22' });
+  });
+
+  it('matches hand-written SQL for AOV per store, numerator and denominator included', async () => {
+    const expected = await ref.query(`
+      SELECT s.name AS store, sum(gross_sales - discounts) / count(*) AS aov, count(*)::INTEGER AS n
+      FROM orders o JOIN stores s USING (store_id)
+      WHERE NOT cancelled AND order_date >= '${W47.start}' AND order_date < '${W47.end}' GROUP BY 1`);
+    const a = await engine.metric({ name: 'aov', by: ['store'], period: '2026-W47' });
+    for (const e of expected) {
+      const row = a.rows.find((r) => r.store === e.store)!;
+      expect(row.value).toBeCloseTo(Number(e.aov), 4);
+      expect(row.denominator).toBe(Number(e.n));
+    }
+    expect(a.compare?.label).toBe('2026-W46');
+  });
+
+  it('rebuilds AR aging as of a past date', async () => {
+    const a = await engine.metric({ name: 'ar_outstanding', by: ['aging_bucket'], period: '2026-W47', compare_to: 'none' });
+    const total = a.rows.reduce((s, r) => s + (r.value ?? 0), 0);
+    const expected = await one(`
+      SELECT sum(i.total - coalesce((SELECT sum(amount) FROM invoice_payments p
+                                     WHERE p.invoice_id = i.invoice_id AND p.txn_date <= DATE '2026-11-22'), 0)) AS v
+      FROM invoices i WHERE i.txn_date <= DATE '2026-11-22'`);
+    expect(total).toBeCloseTo(expected, 2);
+    expect(a.rows.map((r) => r.aging_bucket)).toContain('61-90 days'); // Blue Fern Market
+  });
+
+  it('returns SQL that gives the same answer when run on its own', async () => {
+    const a = await engine.metric({ name: 'refund_rate', by: ['store'], period: '2026-W47' });
+    const instance = await DuckDBInstance.create(path, { access_mode: 'READ_ONLY' });
+    const conn = await instance.connect();
+    const rows = (await conn.runAndReadAll(a.sql, a.params)).getRowObjectsJson();
+    conn.closeSync();
+    instance.closeSync();
+    expect(rows.map((r) => [r.store, Number(r.value).toFixed(6)])).toEqual(a.rows.map((r) => [r.store, r.value!.toFixed(6)]));
+  });
+
+  it('notes when a period runs past the data', async () => {
+    const a = await engine.metric({ name: 'orders', period: '2025-W48' });
+    expect(a.notes.join(' ')).toMatch(/covers 2025-11-24 to 2026-11-22; 2025-W47/);
+  });
+});
+
+describe('mistakes get useful errors', () => {
+  it('suggests close metric names', async () => {
+    await expect(engine.metric({ name: 'refund_rat' })).rejects.toThrow("Did you mean 'refund_rate'");
+  });
+
+  it('names the dimensions a metric does have, and the metrics that have the asked-for one', async () => {
+    const err = await engine.metric({ name: 'aov', by: ['product'] }).catch((e) => e);
+    expect(err).toBeInstanceOf(UserError);
+    expect(err.message).toContain('can be split by: store, channel, customer_type, discount_code');
+    expect(err.message).toContain('Metrics that can be split by product: gross_sales');
+  });
+
+  it('treats an unknown filter value as a mistake, not as zero sales', async () => {
+    await expect(engine.metric({ name: 'net_sales', filters: { store: 'Hearthwood' } })).rejects.toThrow(
+      "No store called 'Hearthwood'. Did you mean 'Hearthwood Coffee'?",
+    );
+  });
+});
+
+describe('explain', () => {
+  it("finds the bad SPF batch behind Dew Theory's refund rate", async () => {
+    const x = await engine.explain({ name: 'refund_rate', period: '2026-W47', filters: { store: 'Dew Theory' } });
+    expect(x.drivers[0]).toMatchObject({ dimension: 'product', segment: 'SPF 40 Fluid' });
+    expect(x.drivers[0]!.share).toBeGreaterThan(0.8);
+    expect(x.parts?.focus.driver).toMatchObject({ dimension: 'reason', segment: 'defective' });
+    expect(x.summary).toMatch(/^Refund rate at Dew Theory rose: 3\.3% to 13\.9%/);
+  });
+
+  it('splits every dimension so contributions add up to the total change', async () => {
+    const x = await engine.explain({ name: 'aov', period: '2026-W47', filters: { store: 'Hearthwood Coffee' } });
+    const total = x.total.change!;
+    for (const [dim, list] of Object.entries(x.by_dimension)) {
+      const all = await engine.metric({ name: 'aov', by: [dim], period: '2026-W47', filters: { store: 'Hearthwood Coffee' } });
+      if (all.rows.length <= 5) expect(list.reduce((s, d) => s + d.contribution, 0)).toBeCloseTo(total, 5);
+    }
+    expect(x.parts?.focus.driver).toMatchObject({ dimension: 'discount_code', segment: 'FRIENDS40' });
+  });
+
+  it("traces Tangent Tonic's ROAS drop to one Meta campaign", async () => {
+    const x = await engine.explain({ name: 'roas', period: '2026-W47', filters: { store: 'Tangent Tonic' } });
+    expect(x.drivers[0]).toMatchObject({ dimension: 'campaign', segment: 'Prospecting - Advantage+' });
+  });
+});
+
+describe('top_movers', () => {
+  it('flags the planted problems in 2026-W47 and nothing from ordinary noise', async () => {
+    const m = await engine.topMovers({ period: '2026-W47', by: 'store', limit: 50 });
+    const flagged = m.movers.filter((x) => x.unusual).map((x) => `${x.segment}: ${x.metric.name}`).sort();
+    expect(flagged).toEqual([
+      'Dew Theory: gross_margin',
+      'Dew Theory: refund_rate',
+      'Hearthwood Coffee: gross_margin',
+      'Hearthwood Coffee: net_sales',
+      'Hearthwood Coffee: new_customers',
+      'Hearthwood Coffee: orders',
+      'Tangent Tonic: ad_spend',
+      'Tangent Tonic: roas',
+    ]);
+    expect(m.baseline.map((w) => w.label)).toEqual(['2026-W39', '2026-W40', '2026-W41', '2026-W42', '2026-W43', '2026-W44', '2026-W45', '2026-W46']);
+  });
+
+  it('stays quiet in ordinary weeks: at most 16 flags in the 40 weeks before', async () => {
+    let flags = 0;
+    for (let w = 7; w <= 46; w++) {
+      const m = await engine.topMovers({ period: `2026-W${String(w).padStart(2, '0')}`, by: 'store', limit: 100 });
+      flags += m.movers.filter((x) => x.unusual).length;
+    }
+    expect(flags).toBeLessThanOrEqual(16);
+  });
+});
+
+describe('read-only', () => {
+  it('cannot change the warehouse, even with hand-written SQL', async () => {
+    await expect(ref.query('DELETE FROM orders')).rejects.toThrow(/read-only/i);
+  });
+});
