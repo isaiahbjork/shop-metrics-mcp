@@ -61,6 +61,9 @@ describe('stdio, as Claude Desktop runs it', () => {
   it('explains a move', async () => {
     const r = (await client.callTool({ name: 'explain', arguments: { name: 'refund_rate', period: '2026-W47', filters: { store: 'Dew Theory' } } })) as Text;
     expect(r.content[0]!.text).toContain('Largest driver: product = SPF 40 Fluid');
+    // The model gets the total's statement and a count, not a dozen statements it can't run.
+    expect(r.structuredContent.sql).toHaveLength(1);
+    expect(r.structuredContent.sql_statements).toBeGreaterThan(5);
   });
 
   it('ranks what moved', async () => {

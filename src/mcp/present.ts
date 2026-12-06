@@ -81,7 +81,7 @@ export function presentMovers(m: MoversAnswer, engine: MetricsEngine): string {
     markdownTable(['unusual', 'metric', m.by ?? 'scope', m.period.label, 'median', 'vs median', 'z', m.compare ? `vs ${m.compare.label.replace(/^\d{4}-(W\d+)$/, '$1')}` : 'vs prior'], rows),
     ...linkNotes,
     ...m.notes.map((n) => `Note: ${n}`),
-    `SQL: ${m.sql.length} read-only statements ran (all are in the structured result). The first metric's two:`,
+    `SQL: ${m.sql.length} read-only statements ran (the audit log keeps every one). The first metric's two:`,
     ...top.map((s) => `\`\`\`sql\n${s}\n\`\`\``),
   ].join('\n\n');
 }
@@ -108,7 +108,7 @@ export function presentExplain(x: ExplainAnswer): string {
         : '_No dimension left to split by; see the numerator and denominator above._',
     'Contributions within one dimension add up to the total change. For ratios, "rate" is the segment\'s own rate moving and "mix" is its weight moving.',
     ...x.notes.map((n) => `Note: ${n}`),
-    `SQL: ${x.sql.length} read-only statements ran (all are in the structured result). The total:`,
+    `SQL: ${x.sql.length} read-only statements ran (the audit log keeps every one). The total:`,
     `\`\`\`sql\n${x.sql[0]}\n\`\`\``,
   ].join('\n\n');
 }

@@ -20,6 +20,16 @@ export interface ServerOptions {
   transport: 'stdio' | 'http';
 }
 
+/**
+ * top_movers and explain run one statement per metric and dimension. Clients such as
+ * Claude Code hand the model the structured result, where those statements were
+ * half to four fifths of the payload; the model can't run them, so it gets the first `keep` and a
+ * count. The text answer shows the same ones, and the audit log keeps every statement.
+ */
+function trimSql<T extends { sql: string[] }>(answer: T, keep: number): Omit<T, 'sql'> & { sql: string[]; sql_statements: number } {
+  return { ...answer, sql: answer.sql.slice(0, keep), sql_statements: answer.sql.length };
+}
+
 export function createServer(engine: MetricsEngine, opts: ServerOptions): McpServer {
   const server = new McpServer(
     { name: 'shop-metrics', version: VERSION },
@@ -117,7 +127,7 @@ export function createServer(engine: MetricsEngine, opts: ServerOptions): McpSer
     },
     call('top_movers', async (a: { period: string; compare_to: 'previous_period' | 'same_period_last_year'; by: string | null; metrics?: string[]; limit: number }) => {
       const answer = await engine.topMovers(a);
-      return { text: presentMovers(answer, engine), data: answer, sql: answer.sql, rows: answer.movers.length };
+      return { text: presentMovers(answer, engine), data: trimSql(answer, 2), sql: answer.sql, rows: answer.movers.length };
     }),
   );
 
@@ -138,7 +148,7 @@ export function createServer(engine: MetricsEngine, opts: ServerOptions): McpSer
     },
     call('explain', async (a: { name: string; period: string; compare_to: 'previous_period' | 'same_period_last_year'; filters?: Record<string, string> }) => {
       const answer = await engine.explain(a);
-      return { text: presentExplain(answer), data: answer, sql: answer.sql, rows: answer.drivers.length };
+      return { text: presentExplain(answer), data: trimSql(answer, 1), sql: answer.sql, rows: answer.drivers.length };
     }),
   );
 
