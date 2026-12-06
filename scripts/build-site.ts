@@ -111,7 +111,7 @@ nav button[aria-selected=true] .c{color:rgba(236,92,19,.85)}
 .answer .note{font-size:13.5px;color:var(--soft);border-left:2px solid var(--line2);padding-left:10px}
 .answer code{font:12.5px var(--mono);background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
 .sqlhead{font:12px var(--mono)!important;color:var(--soft)!important;margin:6px 0 8px!important}
-@media (max-width:860px){main{grid-template-columns:1fr}nav{position:static;flex-direction:row;overflow-x:auto;padding-bottom:6px}nav button{flex:0 0 260px}}
+@media (max-width:860px){main{grid-template-columns:minmax(0,1fr)}nav{position:static;flex-direction:row;overflow-x:auto;padding-bottom:6px}nav button{flex:0 0 260px}}
 @media (max-width:520px){main{padding-left:16px;padding-right:16px}.answer{padding:18px 16px}}
 </style></head>
 <body>
