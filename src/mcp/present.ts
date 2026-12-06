@@ -88,7 +88,9 @@ export function presentExplain(x: ExplainAnswer): string {
     x.summary,
     rows.length
       ? markdownTable(['dimension', 'segment', x.period.label, x.compare.label, 'contribution', 'share', ...(rows[0]![6] ? ['rate / mix'] : [])], rows.map((r) => (r[6] ? r : r.slice(0, 6))))
-      : '_No dimension left to split by; see the numerator and denominator above._',
+      : Object.keys(x.by_dimension).length
+        ? "_No single segment stands out: each one's share of the change is close to its share of the business._"
+        : '_No dimension left to split by; see the numerator and denominator above._',
     'Contributions within one dimension add up to the total change. For ratios, "rate" is the segment\'s own rate moving and "mix" is its weight moving.',
     ...x.notes.map((n) => `Note: ${n}`),
     `SQL: ${x.sql.length} read-only statements ran (all are in the structured result). The total:`,

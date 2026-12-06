@@ -75,15 +75,16 @@ export async function explainChange(engine: MetricsEngine, q: ExplainQuery): Pro
     }
     return out;
   };
-  // A driver moved the same way as the total and wasn't most of the business to begin
-  // with ("orders with no discount code" carrying 94% of a change explains nothing).
-  // The best driver is the segment whose contribution comes closest to the whole
-  // change; among near-ties, the smaller (more specific) segment.
+  // A driver moved the same way as the total and carries clearly more of the change
+  // than its weight: returning customers who are 68% of sales carrying 65% of a margin
+  // drop moved with everyone else, so they explain nothing. Nor does a segment that was
+  // most of the business to begin with. Among drivers, the best is the one whose
+  // contribution comes closest to the whole change; among near-ties, the smaller one.
   const fit = (x: Driver) => Math.floor(Math.abs(x.share! - 1) / 0.15);
   const rank = (byDim: Record<string, Driver[]>) =>
     Object.values(byDim)
       .flatMap((list) => (list.length > 1 ? list.slice(0, 3) : []))
-      .filter((x) => x.share !== null && x.share > 0 && x.weight <= 0.75)
+      .filter((x) => x.share !== null && x.share > 0 && x.weight <= 0.75 && x.share - x.weight >= 0.25)
       .sort((x, y) => fit(x) - fit(y) || x.weight - y.weight);
 
   const byDimension = await contributions(m, change, num(total.compare_value));

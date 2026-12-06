@@ -135,6 +135,13 @@ describe('explain', () => {
     expect(x.parts?.focus.driver).toMatchObject({ dimension: 'discount_code', segment: 'FRIENDS40' });
   });
 
+  it("doesn't call a segment that moved with everyone else a driver", async () => {
+    // Returning customers are about two thirds of Dew Theory's sales and carried about two thirds of its margin drop.
+    const x = await engine.explain({ name: 'gross_margin', period: '2026-W47', filters: { store: 'Dew Theory' } });
+    expect(x.drivers.map((d) => d.dimension)).not.toContain('customer_type');
+    expect(x.parts!.focus.driver).toMatchObject({ dimension: 'product', segment: 'SPF 40 Fluid' });
+  });
+
   it("traces Tangent Tonic's ROAS drop to one Meta campaign", async () => {
     const x = await engine.explain({ name: 'roas', period: '2026-W47', filters: { store: 'Tangent Tonic' } });
     expect(x.drivers[0]).toMatchObject({ dimension: 'campaign', segment: 'Prospecting - Advantage+' });
