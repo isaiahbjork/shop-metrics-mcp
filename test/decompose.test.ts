@@ -27,15 +27,20 @@ describe('decomposeRatio', () => {
   const r0 = ratio([35 * 290, 14 * 2], [290, 2]);
 
   it('adds up exactly to the change in the overall ratio, new segments included', () => {
-    const out = decomposeRatio('discount_code', rows, r1 - r0, r0);
+    const out = decomposeRatio('discount_code', rows, r1 - r0, r0)!;
     expect(sum(out)).toBeCloseTo(r1 - r0, 10);
     for (const x of out) expect(x.rate_effect! + x.mix_effect!).toBeCloseTo(x.contribution, 12);
   });
 
   it('pins a drop in the average on the cheap segment that grew, as mix', () => {
-    const [top] = decomposeRatio('discount_code', rows, r1 - r0, r0);
+    const [top] = decomposeRatio('discount_code', rows, r1 - r0, r0)!;
     expect(top!.segment).toBe('LEAK40');
     expect(top!.contribution).toBeLessThan(0);
     expect(Math.abs(top!.mix_effect!)).toBeGreaterThan(Math.abs(top!.rate_effect!));
+  });
+
+  it('declines to split when a segment has a negative denominator', () => {
+    const refundsOutranSales = [...rows, { segment: 'X', value: 2, compare_value: 1, denominator: -5, compare_denominator: 10 }];
+    expect(decomposeRatio('product', refundsOutranSales, 0, r0)).toBeNull();
   });
 });

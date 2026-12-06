@@ -19,7 +19,7 @@ type Text = { content: { type: string; text: string }[]; isError?: boolean; stru
 let warehouse: string;
 
 beforeAll(async () => {
-  execFileSync(process.execPath, [join(ROOT, 'node_modules/typescript/bin/tsc')], { cwd: ROOT, stdio: 'inherit' });
+  execFileSync(process.execPath, [join(ROOT, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.build.json'], { cwd: ROOT, stdio: 'inherit' });
   warehouse = await sampleWarehouse();
 });
 
