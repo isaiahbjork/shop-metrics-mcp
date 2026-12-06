@@ -1,0 +1,251 @@
+# The metrics layer. This file is the only place SQL for the model is written.
+#
+# The model can ask for a metric by name, split by up to two of that metric's
+# dimensions, over a period, against a comparison period. It cannot write SQL.
+# Every answer returns the SQL that ran, so a person can check the number.
+#
+# sources:  a FROM clause, the column that dates each row, and the dimensions
+#           a metric on that source may be split or filtered by.
+# metrics:  kind "sum"      an aggregate over one source
+#           kind "formula"  arithmetic over other metrics, e.g. {a} - {b}
+#           kind "ratio"    numerator / denominator (explain() splits the
+#                           change into rate and mix effects)
+#           kind "snapshot" a balance as of the last day of the period
+#
+# Definitions follow Shopify's analytics where Shopify has one: returns are
+# counted on the day of the refund, AOV excludes returns, and so on.
+
+sources:
+  sales:
+    from: order_lines l JOIN orders o USING (order_id) JOIN stores s ON s.store_id = l.store_id
+    time: l.order_date
+    where: NOT o.cancelled
+    dimensions:
+      store: s.name
+      product: l.product
+      product_type: l.product_type
+      channel: o.channel
+      customer_type: o.customer_type
+
+  orders:
+    from: orders o JOIN stores s USING (store_id)
+    time: o.order_date
+    where: NOT o.cancelled
+    dimensions:
+      store: s.name
+      channel: o.channel
+      customer_type: o.customer_type
+      discount_code: coalesce(o.discount_code, '(none)')
+
+  returns:
+    from: refunds r JOIN stores s USING (store_id)
+    time: r.refund_date
+    dimensions:
+      store: s.name
+      product: coalesce(r.product, '(order level)')
+      product_type: coalesce(r.product_type, '(order level)')
+      reason: coalesce(r.reason, '(none given)')
+
+  ads:
+    from: ad_spend a JOIN stores s USING (store_id)
+    time: a.date
+    dimensions:
+      store: s.name
+      platform: a.platform
+      campaign: a.campaign
+
+  receivables:
+    # Open invoice balances as of a date ($as_of). Payments after that date
+    # are ignored, so last month's aging can be rebuilt exactly.
+    snapshot: |
+      SELECT i.*, s.name AS store_name,
+             i.total - coalesce((SELECT sum(p.amount) FROM invoice_payments p
+                                 WHERE p.invoice_id = i.invoice_id AND p.txn_date <= $as_of), 0) AS open_balance,
+             date_diff('day', i.due_date, $as_of) AS days_past_due
+      FROM invoices i JOIN stores s USING (store_id)
+      WHERE i.txn_date <= $as_of
+    dimensions:
+      store: store_name
+      customer: customer
+      aging_bucket: |
+        CASE WHEN days_past_due <= 0 THEN '0 current'
+             WHEN days_past_due <= 30 THEN '1-30 days'
+             WHEN days_past_due <= 60 THEN '31-60 days'
+             WHEN days_past_due <= 90 THEN '61-90 days'
+             ELSE '90+ days' END
+
+metrics:
+  gross_sales:
+    label: Gross sales
+    description: Line-item price times quantity, before discounts and returns. Excludes shipping and tax.
+    kind: sum
+    source: sales
+    sql: sum(l.gross_sales)
+    format: currency
+    good: up
+
+  discounts:
+    label: Discounts
+    description: Discounts applied to line items (codes and automatic discounts).
+    kind: sum
+    source: sales
+    sql: sum(l.discounts)
+    format: currency
+    good: down
+
+  returns:
+    label: Returns
+    description: Refunded merchandise value, counted on the refund date. Excludes refunded shipping and tax.
+    kind: sum
+    source: returns
+    sql: sum(r.amount)
+    format: currency
+    good: down
+
+  net_sales:
+    label: Net sales
+    description: Gross sales minus discounts minus returns (Shopify's definition).
+    kind: formula
+    expr: "{gross_sales} - {discounts} - {returns}"
+    format: currency
+    good: up
+
+  cogs:
+    label: Cost of goods sold
+    description: Unit cost times quantity for items sold, from each variant's cost.
+    kind: sum
+    source: sales
+    sql: sum(l.cogs)
+    format: currency
+    good: down
+
+  gross_profit:
+    label: Gross profit
+    description: Net sales minus cost of goods sold.
+    kind: formula
+    expr: "{net_sales} - {cogs}"
+    format: currency
+    good: up
+
+  gross_margin:
+    label: Gross margin
+    description: Gross profit as a share of net sales.
+    kind: ratio
+    numerator: gross_profit
+    denominator: net_sales
+    format: percent
+    good: up
+
+  orders:
+    label: Orders
+    description: Orders placed, excluding cancelled orders.
+    kind: sum
+    source: orders
+    sql: count(*)
+    format: count
+    good: up
+
+  order_revenue:
+    label: Order revenue
+    description: Gross sales minus discounts on orders placed in the period. The numerator of AOV.
+    kind: sum
+    source: orders
+    sql: sum(o.gross_sales - o.discounts)
+    format: currency
+    good: up
+
+  aov:
+    label: Average order value
+    description: (Gross sales minus discounts) per order. Excludes shipping, tax and returns.
+    kind: ratio
+    numerator: order_revenue
+    denominator: orders
+    format: currency
+    good: up
+
+  new_customers:
+    label: New customers
+    description: Customers who placed their first order in the period.
+    kind: sum
+    source: orders
+    sql: count(DISTINCT o.customer_id) FILTER (WHERE o.customer_type = 'new')
+    format: count
+    good: up
+    additive: false   # a customer counted in two segments is still one customer
+
+  refund_rate:
+    label: Refund rate
+    description: Returns as a share of gross sales in the same period.
+    kind: ratio
+    numerator: returns
+    denominator: gross_sales
+    format: percent
+    good: down
+
+  ad_spend:
+    label: Ad spend
+    description: Spend reported by Meta and Google Ads, from their CSV exports.
+    kind: sum
+    source: ads
+    sql: sum(a.spend)
+    format: currency
+    good: neutral
+
+  attributed_revenue:
+    label: Attributed revenue
+    description: Conversion value the ad platforms claim. Platforms overlap, so this overstates real sales.
+    kind: sum
+    source: ads
+    sql: sum(a.conversion_value)
+    format: currency
+    good: up
+
+  roas:
+    label: Platform ROAS
+    description: Attributed revenue per dollar of ad spend, as the platforms report it.
+    kind: ratio
+    numerator: attributed_revenue
+    denominator: ad_spend
+    format: multiple
+    good: up
+
+  mer:
+    label: Blended ROAS (MER)
+    description: Net sales per dollar of ad spend across all platforms. Harder to game than platform ROAS.
+    kind: ratio
+    numerator: net_sales
+    denominator: ad_spend
+    format: multiple
+    good: up
+
+  ar_outstanding:
+    label: Accounts receivable
+    description: Open invoice balance as of the last day of the period, from QuickBooks Online. Split by aging_bucket for AR aging.
+    kind: snapshot
+    source: receivables
+    sql: sum(open_balance) FILTER (WHERE open_balance > 0.005)
+    format: currency
+    good: down
+
+  ar_overdue:
+    label: Overdue receivables
+    description: Open invoice balance past its due date, as of the last day of the period.
+    kind: snapshot
+    source: receivables
+    sql: sum(open_balance) FILTER (WHERE open_balance > 0.005 AND days_past_due > 0)
+    format: currency
+    good: down
+
+# The Monday report: which metrics it checks per store, and when a move is
+# unusual enough to flag. A flag needs both a robust z-score at or above
+# min_z against the store's previous 8 weeks and a move at least min_change
+# from that baseline (relative for amounts, absolute points for rates).
+report:
+  metrics: [net_sales, orders, aov, new_customers, refund_rate, gross_margin, ad_spend, roas, mer]
+  baseline_weeks: 8
+  min_z: 3.0
+  min_change:
+    currency: 0.12
+    count: 0.12
+    multiple: 0.15
+    percent: 0.015
