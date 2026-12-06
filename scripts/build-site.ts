@@ -186,7 +186,8 @@ ${items
 const tabs=[...document.querySelectorAll('[role=tab]')];
 function show(i){tabs.forEach((t,j)=>{t.setAttribute('aria-selected',String(i===j));document.getElementById('a'+j).hidden=i!==j});history.replaceState(null,'','#'+(i+1))}
 tabs.forEach((t,i)=>{t.addEventListener('click',()=>show(i));t.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowRight'){e.preventDefault();tabs[(i+1)%tabs.length].focus();show((i+1)%tabs.length)}if(e.key==='ArrowUp'||e.key==='ArrowLeft'){e.preventDefault();const k=(i-1+tabs.length)%tabs.length;tabs[k].focus();show(k)}})});
-const n=parseInt(location.hash.slice(1),10);if(n>=1&&n<=tabs.length)show(n-1);
+function fromHash(){const n=parseInt(location.hash.slice(1),10);if(n>=1&&n<=tabs.length)show(n-1)}
+fromHash();addEventListener('hashchange',fromHash);
 </script>
 </body></html>
 `;

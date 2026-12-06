@@ -50,7 +50,7 @@ export function presentMovers(m: MoversAnswer, engine: MetricsEngine): string {
   const cfg = engine.defs.report;
   const base = m.baseline.length ? `${m.baseline[0]!.label} to ${m.baseline.at(-1)!.label}` : 'previous periods';
   const rows = m.movers.map((x) => [
-    x.unusual ? `unusual, ${x.verdict}` : '',
+    x.unusual ? (x.verdict === 'neutral' ? 'check' : x.verdict) : '',
     x.metric.label,
     x.segment,
     formatValue(x.value, x.metric.format),
@@ -62,9 +62,9 @@ export function presentMovers(m: MoversAnswer, engine: MetricsEngine): string {
   const top = m.sql.slice(0, 2);
   return [
     `**What moved** · ${range(m.period)}${m.by ? `, by ${m.by}` : ''}`,
-    `Each row is compared with its own median over ${base}. "Unusual" means |z| >= ${cfg.min_z} on a robust (median/MAD) scale and a move of at least ` +
+    `Each row is compared with its own median over ${base}. A row is unusual (good, bad, or "check" for a metric that is neither) when |z| >= ${cfg.min_z} on a robust (median/MAD) scale and it moved at least ` +
       `${Math.round((cfg.min_change.currency ?? 0) * 100)}% (${((cfg.min_change.percent ?? 0) * 100).toFixed(1)} pts for rates).`,
-    markdownTable(['flag', 'metric', m.by ?? 'scope', m.period.label, 'median', 'vs median', 'z', m.compare ? `vs ${m.compare.label}` : 'vs prior'], rows),
+    markdownTable(['unusual', 'metric', m.by ?? 'scope', m.period.label, 'median', 'vs median', 'z', m.compare ? `vs ${m.compare.label}` : 'vs prior'], rows),
     ...m.notes.map((n) => `Note: ${n}`),
     `SQL: ${m.sql.length} read-only statements ran (all are in the structured result). The first metric's two:`,
     ...top.map((s) => `\`\`\`sql\n${s}\n\`\`\``),
