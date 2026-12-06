@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.duckdb
+*.duckdb.wal
+.env
+out/
+data/live/
+audit.jsonl
+coverage/
