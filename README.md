@@ -165,7 +165,7 @@ It says how far each source's data reaches and leads with any source that stoppe
 
 Ad spend has no API sync: someone runs `import-ads` on the week's Meta and Google CSV exports before Monday (both platforms can email a scheduled export). If they don't, the report says so at the top instead of showing a quiet week. `record` writes that week's summary; if it fails, the report goes out with the template summary.
 
-The plain-English summary at the top is the one step that uses the Claude API. `node dist/cli.js record --week 2026-W47` makes one call (`claude-sonnet-5-5`, structured output, about a cent) and saves the request, raw response, token usage and cost to `recordings/`. Reports replay the recording, so a report never calls the API on its own, and a recording made from different numbers is ignored. **The sample report on Pages currently shows the template summary; the recorded run will replace it** once it has been made with a real key.
+The plain-English summary at the top is the one step that uses the Claude API. `node dist/cli.js record --week 2026-W47` makes one call (`claude-sonnet-5-5`, structured output, about a cent) and saves the request, raw response, token usage and cost to `recordings/`. Reports replay the recording, so a report never calls the API on its own, and a recording made from different numbers is ignored. The sample report's summary is a real recording: one call on 2026-12-06, 2,291 input and 584 output tokens, $0.0104, saved in [`recordings/narrative-2026-W47.json`](recordings/narrative-2026-W47.json) and replayed by Pages.
 
 ## Connectors
 

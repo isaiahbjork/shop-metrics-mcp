@@ -1,0 +1,152 @@
+{
+  "week": "2026-W47",
+  "model": "claude-sonnet-5-5",
+  "recorded_at": "2026-12-06T17:59:15.019Z",
+  "facts_sha256": "1e0a499cf10ec78b57165262fb97952512da8ea000488a5f904756b8df10a6fc",
+  "request": {
+    "system": "You write the summary at the top of a weekly report for the owner of a small group of online stores.\n\nYou get numbered facts. Write a headline and 2 to 5 points:\n- Lead with what needs attention this week and the likely cause the facts give. Then good news. Skip what didn't change.\n- Use only numbers that appear in the facts, written exactly as they appear. Do not calculate new numbers.\n- Every point lists the ids of the facts it uses.\n- Plain words a store owner uses. No jargon like \"z-score\" or \"MAD\"; say \"usual\" for the median of recent weeks.\n- If a fact says a move is neither good nor bad by itself, say what it caused instead of judging it.",
+    "user": "Week: 2026-W47 (2026-11-16 to 2026-11-22), compared with 2026-W46 and each store's previous 8 weeks. 3 stores: Dew Theory, Hearthwood Coffee, Tangent Tonic. 8 unusual moves flagged.\n\nFacts:\nF1: All stores, net sales: $31,340 in 2026-W47, $32,402 in 2026-W46 (-$1,062 (-3.3%)).\nF2: All stores, orders: 778 in 2026-W47, 660 in 2026-W46 (+118 (+17.9%)).\nF3: All stores, average order value: $43.71 in 2026-W47, $50.51 in 2026-W46 (-$6.80 (-13.5%)).\nF4: All stores, new customers: 279 in 2026-W47, 183 in 2026-W46 (+96 (+52.5%)).\nF5: All stores, refund rate: 7.4% in 2026-W47, 2.7% in 2026-W46 (+4.7 pts).\nF6: All stores, gross margin: 64.4% in 2026-W47, 67.4% in 2026-W46 (-2.9 pts).\nF7: All stores, ad spend: $7,403 in 2026-W47, $6,344 in 2026-W46 (+$1,059 (+16.7%)).\nF8: All stores, platform ROAS: 3.43x in 2026-W47, 3.70x in 2026-W46 (-0.27x (-7.4%)).\nF9: All stores, blended ROAS (MER): 4.23x in 2026-W47, 5.11x in 2026-W46 (-0.87x (-17.1%)).\nF10: Dew Theory, refund rate: 13.9% in 2026-W47 against a median of 2.8% over the previous 8 weeks (+11.1 pts; robust z 10.9; bad news). Largest driver: product SPF 40 Fluid (101% of the change from 2026-W46). Returns moved mostly through reason defective (104%).\nF11: Dew Theory, gross margin: 71.3% in 2026-W47 against a median of 74.8% over the previous 8 weeks (-3.4 pts; robust z -8.4; bad news). Gross profit moved mostly through product SPF 40 Fluid (109%).\nF12: Hearthwood Coffee, gross margin: 56.4% in 2026-W47 against a median of 59.2% over the previous 8 weeks (-2.9 pts; robust z -7.4; bad news). Largest driver: discount code FRIENDS40 (94% of the change from 2026-W46). Net sales moved mostly through discount code FRIENDS40 (100%).\nF13: Tangent Tonic, platform ROAS: 2.58x in 2026-W47 against a median of 3.65x over the previous 8 weeks (-29.3%; robust z -4.2; bad news). Largest driver: campaign Prospecting - Advantage+ (82% of the change from 2026-W46). Ad spend moved mostly through campaign Prospecting - Advantage+ (105%).\nF14: Hearthwood Coffee, new customers: 178 in 2026-W47 against a median of 63 over the previous 8 weeks (+182.5%; robust z 11.1; good by itself, but the same cause moved gross margin the wrong way). Largest driver: discount code FRIENDS40 (104% of the change from 2026-W46).\nF15: Tangent Tonic, ad spend: $1,935 in 2026-W47 against a median of $1,158 over the previous 8 weeks (+67.2%; robust z 9.6; neither good nor bad by itself). Largest driver: campaign Prospecting - Advantage+ (105% of the change from 2026-W46).\nF16: Hearthwood Coffee, orders: 400 in 2026-W47 against a median of 259 over the previous 8 weeks (+54.7%; robust z 7.8; good by itself, but the same cause moved gross margin the wrong way). Largest driver: discount code FRIENDS40 (100% of the change from 2026-W46).\nF17: Hearthwood Coffee, net sales: $11,464 in 2026-W47 against a median of $8,617 over the previous 8 weeks (+33.0%; robust z 4.7; good by itself, but the same cause moved gross margin the wrong way). Largest driver: discount code FRIENDS40 (100% of the change from 2026-W46).\nF18: Accounts receivable as of 2026-11-22: $28,773 open, $8,393 of it past due.\nF19: Blue Fern Market owes $6,488 past due; the oldest $752 is 61-90 days past due."
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "id": "msg_011ChkuZYSHLUaif4TdnYBQp",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"headline\":\"Dew Theory refunds jumped on SPF 40 Fluid defects while Hearthwood's FRIENDS40 code and Tangent's ad push cut returns\",\"points\":[{\"text\":\"Dew Theory's refund rate hit 13.9% against a usual 2.8%, almost entirely from SPF 40 Fluid returned as defective. Its gross margin fell to 71.3% from a usual 74.8%, also mostly from SPF 40 Fluid. Check that product with your supplier.\",\"facts\":[\"F10\",\"F11\"]},{\"text\":\"Hearthwood Coffee's FRIENDS40 code brought a surge: 400 orders against a usual 259, 178 new customers against a usual 63, and net sales of $11,464. But it pushed gross margin down to 56.4% from a usual 59.2%, so decide whether the discount is worth it.\",\"facts\":[\"F12\",\"F14\",\"F16\",\"F17\"]},{\"text\":\"Tangent Tonic spent $1,935 on ads against a usual $1,158, mostly on the Prospecting - Advantage+ campaign. That campaign's return fell to 2.58x from a usual 3.65x, so the extra spend is paying back less.\",\"facts\":[\"F13\",\"F15\"]},{\"text\":\"Across all stores, orders rose to 778 but net sales slipped to $31,340 because average order value fell to $43.71. Refund rate rose to 7.4% and blended ad return dropped to 4.23x from 5.11x.\",\"facts\":[\"F1\",\"F2\",\"F3\",\"F5\",\"F9\"]},{\"text\":\"$8,393 of the $28,773 in open invoices is past due. Blue Fern Market owes $6,488 of it, with $752 being 61-90 days late.\",\"facts\":[\"F18\",\"F19\"]}]}"
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 2291,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "iterations": [
+        {
+          "input_tokens": 2291,
+          "output_tokens": 584,
+          "cache_read_input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message",
+          "model": null
+        }
+      ],
+      "output_tokens": 584,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "diagnostics": null,
+    "parsed_output": {
+      "headline": "Dew Theory refunds jumped on SPF 40 Fluid defects while Hearthwood's FRIENDS40 code and Tangent's ad push cut returns",
+      "points": [
+        {
+          "text": "Dew Theory's refund rate hit 13.9% against a usual 2.8%, almost entirely from SPF 40 Fluid returned as defective. Its gross margin fell to 71.3% from a usual 74.8%, also mostly from SPF 40 Fluid. Check that product with your supplier.",
+          "facts": [
+            "F10",
+            "F11"
+          ]
+        },
+        {
+          "text": "Hearthwood Coffee's FRIENDS40 code brought a surge: 400 orders against a usual 259, 178 new customers against a usual 63, and net sales of $11,464. But it pushed gross margin down to 56.4% from a usual 59.2%, so decide whether the discount is worth it.",
+          "facts": [
+            "F12",
+            "F14",
+            "F16",
+            "F17"
+          ]
+        },
+        {
+          "text": "Tangent Tonic spent $1,935 on ads against a usual $1,158, mostly on the Prospecting - Advantage+ campaign. That campaign's return fell to 2.58x from a usual 3.65x, so the extra spend is paying back less.",
+          "facts": [
+            "F13",
+            "F15"
+          ]
+        },
+        {
+          "text": "Across all stores, orders rose to 778 but net sales slipped to $31,340 because average order value fell to $43.71. Refund rate rose to 7.4% and blended ad return dropped to 4.23x from 5.11x.",
+          "facts": [
+            "F1",
+            "F2",
+            "F3",
+            "F5",
+            "F9"
+          ]
+        },
+        {
+          "text": "$8,393 of the $28,773 in open invoices is past due. Blue Fern Market owes $6,488 of it, with $752 being 61-90 days late.",
+          "facts": [
+            "F18",
+            "F19"
+          ]
+        }
+      ]
+    }
+  },
+  "summary": {
+    "headline": "Dew Theory refunds jumped on SPF 40 Fluid defects while Hearthwood's FRIENDS40 code and Tangent's ad push cut returns",
+    "points": [
+      {
+        "text": "Dew Theory's refund rate hit 13.9% against a usual 2.8%, almost entirely from SPF 40 Fluid returned as defective. Its gross margin fell to 71.3% from a usual 74.8%, also mostly from SPF 40 Fluid. Check that product with your supplier.",
+        "facts": [
+          "F10",
+          "F11"
+        ]
+      },
+      {
+        "text": "Hearthwood Coffee's FRIENDS40 code brought a surge: 400 orders against a usual 259, 178 new customers against a usual 63, and net sales of $11,464. But it pushed gross margin down to 56.4% from a usual 59.2%, so decide whether the discount is worth it.",
+        "facts": [
+          "F12",
+          "F14",
+          "F16",
+          "F17"
+        ]
+      },
+      {
+        "text": "Tangent Tonic spent $1,935 on ads against a usual $1,158, mostly on the Prospecting - Advantage+ campaign. That campaign's return fell to 2.58x from a usual 3.65x, so the extra spend is paying back less.",
+        "facts": [
+          "F13",
+          "F15"
+        ]
+      },
+      {
+        "text": "Across all stores, orders rose to 778 but net sales slipped to $31,340 because average order value fell to $43.71. Refund rate rose to 7.4% and blended ad return dropped to 4.23x from 5.11x.",
+        "facts": [
+          "F1",
+          "F2",
+          "F3",
+          "F5",
+          "F9"
+        ]
+      },
+      {
+        "text": "$8,393 of the $28,773 in open invoices is past due. Blue Fern Market owes $6,488 of it, with $752 being 61-90 days late.",
+        "facts": [
+          "F18",
+          "F19"
+        ]
+      }
+    ]
+  },
+  "usage": {
+    "input_tokens": 2291,
+    "output_tokens": 584
+  },
+  "cost_usd": 0.0104
+}
