@@ -97,7 +97,10 @@ export function presentExplain(x: ExplainAnswer): string {
 }
 
 function rateMix(rate: number, mix: number, f: string): string {
-  const fmt = (v: number) => (f === 'percent' ? `${v >= 0 ? '+' : '-'}${Math.abs(v * 100).toFixed(2)}` : `${v >= 0 ? '+' : '-'}${Math.abs(v).toFixed(2)}`);
+  const fmt = (v: number) => {
+    const text = Math.abs(f === 'percent' ? v * 100 : v).toFixed(2);
+    return text === '0.00' ? '0.00' : `${v >= 0 ? '+' : '-'}${text}`;
+  };
   return `${fmt(rate)} / ${fmt(mix)}`;
 }
 

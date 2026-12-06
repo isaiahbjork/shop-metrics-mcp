@@ -1,7 +1,7 @@
 /**
  * The QuickBooks Online adapter against fixtures shaped like Intuit's
  * documented Accounting API payloads (query responses, faults, OAuth token
- * responses). A fake fetch serves them; no Intuit account is involved.
+ * responses). A stub fetch (a test double) serves them; no Intuit account is involved.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,7 +14,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const creds = () => ({ realmId: '9341453050298145', clientId: 'ABcid', clientSecret: 'secret', refreshToken: 'AB11-old', environment: 'production' as const });
 const mapping = { by: 'class' as const, stores: { Hearthwood: 'hearthwood', 'Tangent Tonic': 'tangent-tonic' }, default: 'dew-theory' };
 
-function fakeIntuit(script: { tokenStatus?: number; firstQuery401?: boolean } = {}) {
+function stubIntuit(script: { tokenStatus?: number; firstQuery401?: boolean } = {}) {
   const calls: { url: string; init: RequestInit }[] = [];
   let expired = script.firstQuery401 ?? false;
   const f = (async (url: string, init: RequestInit = {}) => {
@@ -36,12 +36,12 @@ function fakeIntuit(script: { tokenStatus?: number; firstQuery401?: boolean } = 
 
 describe('QuickBooksClient', () => {
   it('signs in with the refresh token and queries the v3 endpoint at minor version 75', async () => {
-    const fake = fakeIntuit();
+    const stub = stubIntuit();
     const rotated: string[] = [];
-    const client = new QuickBooksClient(creds(), { fetch: fake.fetch, onRefreshToken: (t) => rotated.push(t) });
+    const client = new QuickBooksClient(creds(), { fetch: stub.fetch, onRefreshToken: (t) => rotated.push(t) });
     const r = await syncQuickBooks(client, mapping, { since: '2026-08-01' });
 
-    const [token, invoices] = fake.calls;
+    const [token, invoices] = stub.calls;
     expect(token!.init.headers).toMatchObject({ authorization: `Basic ${Buffer.from('ABcid:secret').toString('base64')}` });
     expect(String(token!.init.body)).toBe('grant_type=refresh_token&refresh_token=AB11-old');
     const url = new URL(invoices!.url);
@@ -55,22 +55,22 @@ describe('QuickBooksClient', () => {
   });
 
   it('refreshes an expired access token once and retries', async () => {
-    const fake = fakeIntuit({ firstQuery401: true });
-    const client = new QuickBooksClient(creds(), { fetch: fake.fetch });
+    const stub = stubIntuit({ firstQuery401: true });
+    const client = new QuickBooksClient(creds(), { fetch: stub.fetch });
     await client.query('SELECT * FROM Invoice STARTPOSITION 1 MAXRESULTS 1');
-    expect(fake.calls.filter((c) => c.url.includes('oauth')).length).toBe(2);
+    expect(stub.calls.filter((c) => c.url.includes('oauth')).length).toBe(2);
   });
 
   it('turns Intuit errors into readable messages', async () => {
-    const bad = new QuickBooksClient(creds(), { fetch: fakeIntuit({ tokenStatus: 400 }).fetch });
+    const bad = new QuickBooksClient(creds(), { fetch: stubIntuit({ tokenStatus: 400 }).fetch });
     await expect(bad.query('SELECT * FROM Invoice')).rejects.toThrow('QuickBooks sign-in failed (400 invalid_grant: Incorrect or invalid refresh token)');
-    const client = new QuickBooksClient(creds(), { fetch: fakeIntuit().fetch });
+    const client = new QuickBooksClient(creds(), { fetch: stubIntuit().fetch });
     await expect(client.query('SELECT * FROM Bill')).rejects.toThrow('Error parsing query (QueryParserError');
     expect(faultMessage(fixture('fault-401'))).toContain('Token expired');
   });
 
   it('only sends SELECT statements and needs every credential', async () => {
-    const client = new QuickBooksClient(creds(), { fetch: fakeIntuit().fetch });
+    const client = new QuickBooksClient(creds(), { fetch: stubIntuit().fetch });
     await expect(client.query("UPDATE Invoice SET Balance = 0")).rejects.toThrow('read-only');
     expect(() => new QuickBooksClient({ ...creds(), realmId: '' })).toThrow('QuickBooks realmId is not set');
   });

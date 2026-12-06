@@ -1,6 +1,6 @@
 /**
  * The Shopify connector against fixtures shaped like Admin API 2026-10
- * responses. A fake fetch serves them, so nothing leaves the machine.
+ * responses. A stub fetch (a test double) serves them, so nothing leaves the machine.
  */
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,8 +17,8 @@ import { z } from 'zod';
 const fixture = (name: string) => JSON.parse(readFileSync(join(ROOT, 'test/fixtures/shopify', `${name}.json`), 'utf8'));
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-/** Fake fetch: answers each query from the fixtures and records what was sent. */
-function fakeShopify(overrides: Partial<Record<'Orders', unknown[]>> = {}) {
+/** Stub fetch (test double): answers each query from the fixtures and records what was sent. */
+function stubShopify(overrides: Partial<Record<'Orders', unknown[]>> = {}) {
   const calls: { url: string; headers: Record<string, string>; query: string; variables: Record<string, unknown> }[] = [];
   const queue = [...(overrides.Orders ?? [])];
   const f = (async (url: string, init: RequestInit) => {
@@ -37,13 +37,13 @@ function fakeShopify(overrides: Partial<Record<'Orders', unknown[]>> = {}) {
 
 describe('syncShopify', () => {
   it('pages through orders and maps them onto the warehouse schema', async () => {
-    const fake = fakeShopify();
-    const api = adminApi({ shop: 'hearthwood-coffee.myshopify.com', token: 'shpat_test', fetch: fake.fetch });
+    const stub = stubShopify();
+    const api = adminApi({ shop: 'hearthwood-coffee.myshopify.com', token: 'shpat_test', fetch: stub.fetch });
     const r = await syncShopify(api, 'hearthwood', { since: '2026-11-01' });
 
-    expect(fake.calls[0]!.url).toBe('https://hearthwood-coffee.myshopify.com/admin/api/2026-10/graphql.json');
-    expect(fake.calls[0]!.headers['x-shopify-access-token']).toBe('shpat_test');
-    expect(fake.calls.find((c) => c.query.includes('query Orders'))!.variables.query).toBe('created_at:>=2026-11-01 AND test:false');
+    expect(stub.calls[0]!.url).toBe('https://hearthwood-coffee.myshopify.com/admin/api/2026-10/graphql.json');
+    expect(stub.calls[0]!.headers['x-shopify-access-token']).toBe('shpat_test');
+    expect(stub.calls.find((c) => c.query.includes('query Orders'))!.variables.query).toBe('created_at:>=2026-11-01 AND test:false');
     expect(r.orders).toBe(3);
 
     const [o1, o2, o3] = r.rows.orders!;
@@ -67,7 +67,7 @@ describe('syncShopify', () => {
   });
 
   it('produces rows the warehouse and the metrics layer accept', async () => {
-    const api = adminApi({ shop: 'hearthwood-coffee.myshopify.com', token: 'shpat_test', fetch: fakeShopify().fetch });
+    const api = adminApi({ shop: 'hearthwood-coffee.myshopify.com', token: 'shpat_test', fetch: stubShopify().fetch });
     const r = await syncShopify(api, 'hearthwood', { since: '2026-11-01' });
     const dir = mkdtempSync(join(tmpdir(), 'shop-metrics-shopify-'));
     writeStaging(join(dir, 'live/shopify-hearthwood'), r.rows);
@@ -84,8 +84,8 @@ describe('syncShopify', () => {
 describe('adminApi', () => {
   it('waits for the rate-limit bucket and retries a throttled query', async () => {
     const sleeps: number[] = [];
-    const fake = fakeShopify({ Orders: [fixture('throttled')] });
-    const api = adminApi({ shop: 'hearthwood-coffee.myshopify.com', token: 't', fetch: fake.fetch, sleep: async (ms) => void sleeps.push(ms) });
+    const stub = stubShopify({ Orders: [fixture('throttled')] });
+    const api = adminApi({ shop: 'hearthwood-coffee.myshopify.com', token: 't', fetch: stub.fetch, sleep: async (ms) => void sleeps.push(ms) });
     const r = await syncShopify(api, 'hearthwood', { since: '2026-11-01' });
     expect(r.orders).toBe(3);
     expect(sleeps).toEqual([2000]); // (320 requested - 120 available) / 100 per second
@@ -102,7 +102,7 @@ describe('adminApi', () => {
   });
 
   it('is read-only and checks the shop domain', async () => {
-    const api = adminApi({ shop: 'a.myshopify.com', token: 't', fetch: fakeShopify().fetch });
+    const api = adminApi({ shop: 'a.myshopify.com', token: 't', fetch: stubShopify().fetch });
     await expect(api('mutation { orderCancel(orderId: "x") { job { id } } }')).rejects.toThrow(ShopifyError);
     expect(() => adminApi({ shop: 'https://a.myshopify.com', token: 't' })).toThrow("isn't a myshopify.com domain");
   });
