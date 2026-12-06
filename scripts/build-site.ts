@@ -5,7 +5,7 @@
  *
  *   npx tsx src/cli.ts build --sample && npx tsx scripts/build-site.ts
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, ROOT } from '../src/config.js';
 import { MetricsEngine, UserError } from '../src/metrics/engine.js';
@@ -13,6 +13,8 @@ import { presentExplain, presentList, presentMetric, presentMovers } from '../sr
 import { renderReportHtml } from '../src/report/html.js';
 import { replayNarrative } from '../src/report/narrative.js';
 import { buildWeeklyReport } from '../src/report/weekly.js';
+import { claudePage, parseTranscript } from './claude-page.js';
+import { BASE_CSS, esc, FONTS, inline, sqlHtml } from './html.js';
 
 type Call = { tool: 'list_metrics' | 'metric' | 'top_movers' | 'explain'; args: Record<string, unknown> };
 const QUESTIONS: { q: string; call: Call }[] = [
@@ -49,27 +51,13 @@ async function answer(engine: MetricsEngine, call: Call): Promise<{ text: string
 
 // ---------------------------------------------------------------- the small Markdown subset the presenters write
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const inline = (s: string) =>
-  esc(s)
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/(^|\s)_(.+?)_(\s|$)/g, '$1<em>$2</em>$3');
-
-const SQL_WORDS = /\b(WITH|AS|SELECT|FROM|WHERE|AND|OR|NOT|JOIN|LEFT|FULL|CROSS|USING|ON|GROUP BY ALL|GROUP BY|ORDER BY|LIMIT|CASE|WHEN|THEN|ELSE|END|UNION ALL|FILTER|DESC|NULLS LAST|DISTINCT)\b/g;
-const sql = (code: string) =>
-  esc(code)
-    .replace(/(\$[a-z_]+)/g, '<span class="p">$1</span>')
-    .replace(/('[^']*')/g, '<span class="s">$1</span>')
-    .replace(SQL_WORDS, '<span class="k">$1</span>');
-
 function markdown(md: string): string {
   const out: string[] = [];
   const blocks = md.split(/\n\n(?=[^\n])/);
   for (const block of blocks) {
     const fence = /^```(\w*)\n([\s\S]*?)\n```$/.exec(block.trim());
     if (fence) {
-      out.push(`<pre class="sql"><code>${fence[1] === 'sql' ? sql(fence[2]!) : esc(fence[2]!)}</code></pre>`);
+      out.push(`<pre class="sql"><code>${fence[1] === 'sql' ? sqlHtml(fence[2]!) : esc(fence[2]!)}</code></pre>`);
     } else if (block.startsWith('|')) {
       const rows = block.trim().split('\n').filter((l, i) => i !== 1).map((l) => l.slice(2, -2).split(/ (?<!\\)\| /).map((c) => c.replaceAll('\\|', '|')));
       const [head, ...body] = rows;
@@ -101,25 +89,9 @@ function page(items: { q: string; call: Call; html: string; error: boolean }[], 
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>shop-metrics-mcp</title>
 <meta name="description" content="Ask Claude about your store's numbers through a read-only metrics layer. Every answer shows the SQL it ran.">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+${FONTS}
 <style>
-:root{--bg:#111;--panel:#151515;--panel2:#0d0d0d;--line:#232323;--line2:#2e2e2e;--text:#ededed;--muted:rgba(237,237,237,.62);--soft:rgba(237,237,237,.42);
---accent:#ec5c13;--accent-soft:rgba(236,92,19,.12);--good:#22c55e;--bad:#f87171;--sans:'Geist',ui-sans-serif,system-ui,sans-serif;--mono:'Geist Mono',ui-monospace,Menlo,monospace}
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 var(--sans);-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
-a{color:inherit}
-header{max-width:1240px;margin:0 auto;padding:40px 24px 28px;display:flex;flex-wrap:wrap;gap:20px 40px;align-items:flex-end;justify-content:space-between}
-.brand{font:500 12px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
-h1{font-weight:600;font-size:clamp(28px,4vw,44px);line-height:1.05;letter-spacing:-.035em;margin:10px 0 12px;max-width:720px}
-h1 em{font-style:normal;color:var(--accent)}
-.lede{color:var(--muted);max-width:640px;margin:0}
-.links{display:flex;gap:10px;flex-wrap:wrap}
-.btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:8px;border:1px solid var(--line2);background:var(--panel);text-decoration:none;font-weight:500;font-size:14px}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff6f0}
-.btn:hover{border-color:#444}.btn.primary:hover{background:#f07832}
-.badge{max-width:1240px;margin:0 auto;padding:0 24px 18px;color:var(--soft);font:12.5px var(--mono)}
-.badge b{color:var(--accent);font-weight:500}
+${BASE_CSS}
 main{max-width:1240px;margin:0 auto;padding:0 24px 64px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:20px;align-items:start}
 nav{position:sticky;top:16px;display:flex;flex-direction:column;gap:6px}
 nav button{all:unset;cursor:pointer;display:block;padding:12px 14px;border-radius:10px;border:1px solid transparent;color:var(--muted)}
@@ -138,30 +110,20 @@ nav button[aria-selected=true] .c{color:rgba(236,92,19,.85)}
 .answer.error .body p{color:var(--bad)}
 .answer .note{font-size:13.5px;color:var(--soft);border-left:2px solid var(--line2);padding-left:10px}
 .answer code{font:12.5px var(--mono);background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
-.table{overflow-x:auto;margin:0 0 18px;border:1px solid var(--line);border-radius:8px}
-table{border-collapse:collapse;width:100%;font-size:13.5px}
-th{font:500 11.5px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--soft);text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--panel2)}
-td{padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
-tr:last-child td{border-bottom:0}
-.r{text-align:right}
-td.r{font-family:var(--mono);font-size:13px}
 .sqlhead{font:12px var(--mono)!important;color:var(--soft)!important;margin:6px 0 8px!important}
-pre.sql{margin:0 0 14px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow-x:auto;font:12.5px/1.6 var(--mono);color:#d4d4d4}
-pre.sql code{background:none;border:0;padding:0;font:inherit}
-.k{color:#ec8a52}.s{color:#9fd39b}.p{color:#e5c07b}
-footer{max-width:1240px;margin:0 auto;padding:0 24px 48px;color:var(--soft);font-size:13px}
-@media (max-width:860px){main{grid-template-columns:1fr}nav{position:static;flex-direction:row;overflow-x:auto;padding-bottom:6px}nav button{flex:0 0 260px}header{padding-top:28px}}
-@media (max-width:520px){header,main,.badge,footer{padding-left:16px;padding-right:16px}.answer{padding:18px 16px}}
+@media (max-width:860px){main{grid-template-columns:1fr}nav{position:static;flex-direction:row;overflow-x:auto;padding-bottom:6px}nav button{flex:0 0 260px}}
+@media (max-width:520px){main{padding-left:16px;padding-right:16px}.answer{padding:18px 16px}}
 </style></head>
 <body>
 <header>
   <div>
     <div class="brand">shop-metrics-mcp</div>
     <h1>Ask Claude about the numbers. <em>Every answer shows its SQL.</em></h1>
-    <p class="lede">An MCP server over a read-only metrics layer for Shopify, QuickBooks Online and ad spend. Claude picks a defined metric, a split and a period; the server writes the SQL from <code style="font:13px var(--mono)">metrics.yml</code> and hands it back with the numbers.</p>
+    <p class="lede">An MCP server over a read-only metrics layer for Shopify, QuickBooks Online and ad spend. Claude picks a defined metric, a split and a period; the server writes the SQL from <code>metrics.yml</code> and hands it back with the numbers.</p>
   </div>
   <div class="links">
-    <a class="btn primary" href="${reportHref}">Monday report</a>
+    <a class="btn primary" href="claude.html">Claude session</a>
+    <a class="btn" href="${reportHref}">Monday report</a>
     <a class="btn" href="https://github.com/isaiahbjork/shop-metrics-mcp">GitHub</a>
   </div>
 </header>
@@ -209,6 +171,11 @@ async function main() {
     const reportFile = `report/${report.week.label}.html`;
     writeFileSync(join(out, reportFile), renderReportHtml(report, narrative));
     writeFileSync(join(out, 'index.html'), page(items, engine.asOf, reportFile));
+    const transcript = join(ROOT, 'docs', 'recording', 'transcript.jsonl');
+    if (existsSync(transcript)) {
+      const turns = parseTranscript(readFileSync(transcript, 'utf8'));
+      writeFileSync(join(out, 'claude.html'), claudePage(turns, { css: BASE_CSS, fonts: FONTS, indexHref: './', reportHref: reportFile, asOf: engine.asOf }));
+    }
     writeFileSync(join(out, '.nojekyll'), '');
     console.log(`Built _site/index.html (${items.length} answers) and _site/${reportFile} (summary: ${narrative.source}).`);
   } finally {
