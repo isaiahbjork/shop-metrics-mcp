@@ -1,0 +1,95 @@
+{
+  "data": {
+    "orders": {
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": "eyJsYXN0X2lkIjo2MTIzNDUwMDAzfQ=="
+      },
+      "nodes": [
+        {
+          "id": "gid://shopify/Order/6123450003",
+          "name": "#1044",
+          "createdAt": "2026-11-19T12:00:00Z",
+          "cancelledAt": "2026-11-19T13:10:00Z",
+          "sourceName": "subscription_contract",
+          "discountCodes": [],
+          "test": false,
+          "customer": null,
+          "customerJourneySummary": null,
+          "totalShippingPriceSet": {
+            "shopMoney": {
+              "amount": "0.00"
+            }
+          },
+          "totalTaxSet": {
+            "shopMoney": {
+              "amount": "1.19"
+            }
+          },
+          "lineItems": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
+            "nodes": [
+              {
+                "id": "gid://shopify/LineItem/15550009",
+                "title": "Hearthside House Blend",
+                "quantity": 1,
+                "originalTotalSet": {
+                  "shopMoney": {
+                    "amount": "17.00"
+                  }
+                },
+                "discountAllocations": [
+                  {
+                    "allocatedAmountSet": {
+                      "shopMoney": {
+                        "amount": "1.70"
+                      }
+                    }
+                  }
+                ],
+                "product": {
+                  "title": "Hearthside House Blend",
+                  "productType": "Blend"
+                },
+                "variant": {
+                  "inventoryItem": {
+                    "unitCost": null
+                  }
+                }
+              }
+            ]
+          },
+          "refunds": [
+            {
+              "id": "gid://shopify/Refund/990002",
+              "createdAt": "2026-11-20T09:00:00Z",
+              "totalRefundedSet": {
+                "shopMoney": {
+                  "amount": "5.00"
+                }
+              },
+              "return": null,
+              "refundLineItems": {
+                "nodes": []
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "extensions": {
+    "cost": {
+      "requestedQueryCost": 320,
+      "actualQueryCost": 41,
+      "throttleStatus": {
+        "maximumAvailable": 2000.0,
+        "currentlyAvailable": 1959,
+        "restoreRate": 100.0
+      }
+    }
+  }
+}

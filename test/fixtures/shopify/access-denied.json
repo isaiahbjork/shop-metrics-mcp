@@ -1,0 +1,32 @@
+{
+  "errors": [
+    {
+      "message": "Access denied for orders field.",
+      "locations": [
+        {
+          "line": 2,
+          "column": 3
+        }
+      ],
+      "extensions": {
+        "code": "ACCESS_DENIED",
+        "documentation": "https://shopify.dev/api/usage/access-scopes"
+      },
+      "path": [
+        "orders"
+      ]
+    }
+  ],
+  "data": null,
+  "extensions": {
+    "cost": {
+      "requestedQueryCost": 320,
+      "actualQueryCost": 2,
+      "throttleStatus": {
+        "maximumAvailable": 4000.0,
+        "currentlyAvailable": 3998,
+        "restoreRate": 200.0
+      }
+    }
+  }
+}

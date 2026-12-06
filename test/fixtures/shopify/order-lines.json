@@ -1,0 +1,47 @@
+{
+  "data": {
+    "order": {
+      "lineItems": {
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "eyJsYXN0X2lkIjozfQ=="
+        },
+        "nodes": [
+          {
+            "id": "gid://shopify/LineItem/15550005",
+            "title": "Fern Hill Stoneware Mug",
+            "quantity": 2,
+            "originalTotalSet": {
+              "shopMoney": {
+                "amount": "44.00"
+              }
+            },
+            "discountAllocations": [],
+            "product": {
+              "title": "Fern Hill Stoneware Mug",
+              "productType": "Brew Gear"
+            },
+            "variant": {
+              "inventoryItem": {
+                "unitCost": {
+                  "amount": "9.00"
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "extensions": {
+    "cost": {
+      "requestedQueryCost": 48,
+      "actualQueryCost": 6,
+      "throttleStatus": {
+        "maximumAvailable": 2000.0,
+        "currentlyAvailable": 1959,
+        "restoreRate": 100.0
+      }
+    }
+  }
+}

@@ -1,0 +1,239 @@
+{
+  "data": {
+    "orders": {
+      "pageInfo": {
+        "hasNextPage": true,
+        "endCursor": "eyJsYXN0X2lkIjo2MTIzNDUwMDAyfQ=="
+      },
+      "nodes": [
+        {
+          "id": "gid://shopify/Order/6123450001",
+          "name": "#1042",
+          "createdAt": "2026-11-17T03:30:12Z",
+          "cancelledAt": null,
+          "sourceName": "web",
+          "discountCodes": [
+            "FRIENDS40"
+          ],
+          "test": false,
+          "customer": {
+            "id": "gid://shopify/Customer/7712001"
+          },
+          "customerJourneySummary": {
+            "customerOrderIndex": 1
+          },
+          "totalShippingPriceSet": {
+            "shopMoney": {
+              "amount": "6.00"
+            }
+          },
+          "totalTaxSet": {
+            "shopMoney": {
+              "amount": "2.18"
+            }
+          },
+          "lineItems": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": "eyJsYXN0X2lkIjoxfQ=="
+            },
+            "nodes": [
+              {
+                "id": "gid://shopify/LineItem/15550001",
+                "title": "Kenya Nyeri Gatomboya AA",
+                "quantity": 1,
+                "originalTotalSet": {
+                  "shopMoney": {
+                    "amount": "24.00"
+                  }
+                },
+                "discountAllocations": [
+                  {
+                    "allocatedAmountSet": {
+                      "shopMoney": {
+                        "amount": "9.60"
+                      }
+                    }
+                  }
+                ],
+                "product": {
+                  "title": "Kenya Nyeri Gatomboya AA",
+                  "productType": "Single Origin"
+                },
+                "variant": {
+                  "inventoryItem": {
+                    "unitCost": {
+                      "amount": "9.12"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "gid://shopify/LineItem/15550002",
+                "title": "Unbleached Cone Filters, 100",
+                "quantity": 1,
+                "originalTotalSet": {
+                  "shopMoney": {
+                    "amount": "8.00"
+                  }
+                },
+                "discountAllocations": [
+                  {
+                    "allocatedAmountSet": {
+                      "shopMoney": {
+                        "amount": "3.20"
+                      }
+                    }
+                  }
+                ],
+                "product": {
+                  "title": "Unbleached Cone Filters, 100",
+                  "productType": "Brew Gear"
+                },
+                "variant": {
+                  "inventoryItem": {
+                    "unitCost": {
+                      "amount": "2.40"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "refunds": []
+        },
+        {
+          "id": "gid://shopify/Order/6123450002",
+          "name": "#1043",
+          "createdAt": "2026-11-18T15:05:00Z",
+          "cancelledAt": null,
+          "sourceName": "pos",
+          "discountCodes": [],
+          "test": false,
+          "customer": {
+            "id": "gid://shopify/Customer/7700145"
+          },
+          "customerJourneySummary": {
+            "customerOrderIndex": 6
+          },
+          "totalShippingPriceSet": {
+            "shopMoney": {
+              "amount": "0.00"
+            }
+          },
+          "totalTaxSet": {
+            "shopMoney": {
+              "amount": "10.92"
+            }
+          },
+          "lineItems": {
+            "pageInfo": {
+              "hasNextPage": true,
+              "endCursor": "eyJsYXN0X2lkIjoyfQ=="
+            },
+            "nodes": [
+              {
+                "id": "gid://shopify/LineItem/15550003",
+                "title": "Hand Burr Grinder",
+                "quantity": 1,
+                "originalTotalSet": {
+                  "shopMoney": {
+                    "amount": "65.00"
+                  }
+                },
+                "discountAllocations": [],
+                "product": {
+                  "title": "Hand Burr Grinder",
+                  "productType": "Brew Gear"
+                },
+                "variant": {
+                  "inventoryItem": {
+                    "unitCost": {
+                      "amount": "28.00"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "gid://shopify/LineItem/15550004",
+                "title": "Hearthside House Blend",
+                "quantity": 2,
+                "originalTotalSet": {
+                  "shopMoney": {
+                    "amount": "34.00"
+                  }
+                },
+                "discountAllocations": [],
+                "product": {
+                  "title": "Hearthside House Blend",
+                  "productType": "Blend"
+                },
+                "variant": {
+                  "inventoryItem": {
+                    "unitCost": {
+                      "amount": "6.46"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "refunds": [
+            {
+              "id": "gid://shopify/Refund/990001",
+              "createdAt": "2026-11-21T17:40:00Z",
+              "totalRefundedSet": {
+                "shopMoney": {
+                  "amount": "69.55"
+                }
+              },
+              "return": {
+                "returnLineItems": {
+                  "nodes": [
+                    {
+                      "returnReasonDefinition": {
+                        "name": "Defective"
+                      }
+                    }
+                  ]
+                }
+              },
+              "refundLineItems": {
+                "nodes": [
+                  {
+                    "id": "gid://shopify/RefundLineItem/880001",
+                    "quantity": 1,
+                    "subtotalSet": {
+                      "shopMoney": {
+                        "amount": "65.00"
+                      }
+                    },
+                    "lineItem": {
+                      "id": "gid://shopify/LineItem/15550003",
+                      "title": "Hand Burr Grinder",
+                      "product": {
+                        "title": "Hand Burr Grinder",
+                        "productType": "Brew Gear"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "extensions": {
+    "cost": {
+      "requestedQueryCost": 320,
+      "actualQueryCost": 41,
+      "throttleStatus": {
+        "maximumAvailable": 2000.0,
+        "currentlyAvailable": 1959,
+        "restoreRate": 100.0
+      }
+    }
+  }
+}

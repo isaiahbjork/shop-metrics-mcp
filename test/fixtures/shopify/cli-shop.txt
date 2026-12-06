@@ -1,0 +1,21 @@
+{
+  "data": {
+    "shop": {
+      "name": "Hearthwood Coffee",
+      "ianaTimezone": "America/Phoenix",
+      "currencyCode": "USD",
+      "myshopifyDomain": "hearthwood-coffee-demo.myshopify.com"
+    }
+  },
+  "extensions": {
+    "cost": {
+      "requestedQueryCost": 1,
+      "actualQueryCost": 1,
+      "throttleStatus": {
+        "maximumAvailable": 4000,
+        "currentlyAvailable": 3999,
+        "restoreRate": 200
+      }
+    }
+  }
+}
