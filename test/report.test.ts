@@ -1,0 +1,130 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type Anthropic from '@anthropic-ai/sdk';
+import nodemailer from 'nodemailer';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { MetricsEngine } from '../src/metrics/engine.js';
+import { sendReport } from '../src/report/email.js';
+import { renderReportHtml, renderReportText } from '../src/report/html.js';
+import { checkSummary, promptFor, recordNarrative, replayNarrative } from '../src/report/narrative.js';
+import { buildWeeklyReport, type WeeklyReport } from '../src/report/weekly.js';
+import { sampleEngine } from './helpers.js';
+
+let engine: MetricsEngine;
+let report: WeeklyReport;
+beforeAll(async () => {
+  engine = await sampleEngine();
+  report = await buildWeeklyReport(engine, { week: '2026-W47' });
+});
+afterAll(() => engine.close());
+
+const context = () => promptFor(report).split('\n')[0]!;
+
+describe('weekly report', () => {
+  it('flags the planted problems, each with a driver', () => {
+    expect(report.summary.headline).toBe('8 unusual moves across 3 of 3 stores in 2026-W47');
+    const drivers = Object.fromEntries(report.flags.map((f) => [`${f.store}: ${f.metric.name}`, f.why.driver?.segment ?? f.why.partDriver?.segment]));
+    expect(drivers['Dew Theory: refund_rate']).toBe('SPF 40 Fluid');
+    expect(drivers['Hearthwood Coffee: orders']).toBe('FRIENDS40');
+    expect(drivers['Tangent Tonic: ad_spend']).toBe('Prospecting - Advantage+');
+    expect(report.flags.every((f) => f.series.length === 9)).toBe(true);
+  });
+
+  it('reports receivables aging, with the account that stopped paying', () => {
+    expect(report.receivables?.late[0]).toMatchObject({ customer: 'Blue Fern Market', oldest: '61-90 days' });
+    expect(report.receivables!.buckets.reduce((s, b) => s + b.value, 0)).toBeCloseTo(report.receivables!.total, 2);
+  });
+
+  it('only covers complete ISO weeks', async () => {
+    await expect(buildWeeklyReport(engine, { week: '2026-11' })).rejects.toThrow('one complete ISO week');
+  });
+
+  it('builds a template summary that passes its own number check', () => {
+    expect(checkSummary(report.summary, report.facts, context())).toEqual([]);
+  });
+});
+
+describe('number check on a written summary', () => {
+  it('rejects a number that no cited fact contains', () => {
+    const bad = { headline: 'Refunds spiked', points: [{ text: 'Dew Theory refunds tripled to $9,999.', facts: ['F11'] }] };
+    expect(checkSummary(bad, report.facts, context())[0]).toContain('"$9,999"');
+  });
+
+  it('rejects a number taken from a fact the point does not cite', () => {
+    const wrongCite = { headline: 'x', points: [{ text: 'Refund rate hit 13.9%.', facts: ['F1'] }] };
+    expect(checkSummary(wrongCite, report.facts, context())).toHaveLength(1);
+  });
+
+  it('rejects unknown fact ids', () => {
+    expect(checkSummary({ headline: 'x', points: [{ text: 'ok', facts: ['F99'] }] }, report.facts, context())).toEqual(['unknown fact ids F99']);
+  });
+});
+
+describe('recording and replay', () => {
+  // Test double: stands in for the Anthropic client. Its output is written here, not recorded from a model.
+  const stubClient = (summary: unknown, seen: { params?: any }) =>
+    ({
+      beta: {
+        messages: {
+          parse: async (params: unknown) => {
+            seen.params = params;
+            return { model: 'claude-opus-5-5', stop_reason: 'end_turn', parsed_output: summary, usage: { input_tokens: 3000, output_tokens: 800 }, content: [] };
+          },
+        },
+      },
+    }) as unknown as Anthropic;
+
+  it('records one call with its request, usage and cost, then replays it without a client', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'shop-metrics-rec-'));
+    const summary = { headline: 'Dew Theory refunds jumped', points: [{ text: 'Dew Theory refund rate was 13.9% against a usual 2.8%.', facts: ['F11'] }] };
+    const seen: { params?: any } = {};
+    const rec = await recordNarrative(report, dir, { client: stubClient(summary, seen) });
+    expect(seen.params).toMatchObject({ model: 'claude-opus-5-5', fallbacks: 'default', output_config: { effort: 'medium' } });
+    expect(seen.params.messages[0].content).toContain('F11: Dew Theory, refund rate: 13.9%');
+    expect(rec.cost_usd).toBe(0.028); // 3,000 x $4/M + 800 x $20/M
+
+    const replay = replayNarrative(report, dir);
+    expect(replay.source).toBe('recording');
+    expect(replay.summary.headline).toBe('Dew Theory refunds jumped');
+
+    const changed = { ...report, facts: [...report.facts, { id: 'F99', text: 'new data' }] };
+    const stale = replayNarrative(changed, dir);
+    expect(stale.source).toBe('template');
+    expect(stale.source === 'template' && stale.reason).toContain('different numbers');
+  });
+
+  it('keeps the template when the model writes a number the facts do not have', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'shop-metrics-rec-'));
+    const invented = { headline: 'x', points: [{ text: 'Sales will reach $50,000 next week.', facts: ['F1'] }] };
+    await expect(recordNarrative(report, dir, { client: stubClient(invented, {}) })).rejects.toThrow('failed the number check');
+    const replay = replayNarrative(report, dir);
+    expect(replay.source).toBe('template');
+  });
+
+  it('falls back to the template when nothing is recorded', () => {
+    const r = replayNarrative(report, mkdtempSync(join(tmpdir(), 'shop-metrics-rec-')));
+    expect(r.source === 'template' && r.reason).toContain('shop-metrics record --week 2026-W47');
+  });
+});
+
+describe('output', () => {
+  it('renders HTML with the summary, the flags, the facts and the SQL', () => {
+    const html = renderReportHtml(report, replayNarrative(report, mkdtempSync(join(tmpdir(), 'x-'))));
+    expect(html).toContain('Week of 16–22 Nov 2026');
+    expect(html).toContain('id="F11"');
+    expect(html).toContain('WITH sales_totals AS');
+    expect(html).not.toMatch(/undefined|NaN|\[object Object\]/);
+  });
+
+  it('builds an email with HTML and text parts (sent to a local JSON transport, not over SMTP)', async () => {
+    const narrative = replayNarrative(report, mkdtempSync(join(tmpdir(), 'x-')));
+    const transport = nodemailer.createTransport({ jsonTransport: true });
+    const id = await sendReport(
+      { from: 'reports@example.com', to: ['owner@example.com'], subject: 'Monday report', html: renderReportHtml(report, narrative), text: renderReportText(report, narrative) },
+      transport,
+    );
+    expect(id).toBeTruthy();
+    await expect(sendReport({ from: 'a@b.c', to: [], subject: '', html: '', text: '' }, transport)).rejects.toThrow('No recipients');
+  });
+});

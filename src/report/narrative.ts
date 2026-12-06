@@ -58,7 +58,8 @@ export const factsHash = (facts: Fact[]) => createHash('sha256').update(JSON.str
 
 export function promptFor(report: WeeklyReport): string {
   return [
-    `Week: ${report.week.label} (${report.week.start} to ${report.week.end}), compared with ${report.compare.label}. Stores: ${report.stores.join(', ')}.`,
+    `Week: ${report.week.label} (${report.week.start} to ${report.week.end}), compared with ${report.compare.label} and each store's previous ` +
+      `${report.baseline.length} weeks. ${report.stores.length} stores: ${report.stores.join(', ')}. ${report.flags.length} unusual moves flagged.`,
     '',
     'Facts:',
     ...report.facts.map((f) => `${f.id}: ${f.text}`),
