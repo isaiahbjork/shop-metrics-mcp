@@ -76,8 +76,8 @@ describe('syncShopify', () => {
     const engine = await MetricsEngine.open({ warehouse: join(dir, 'w.duckdb'), metrics: METRICS });
     const a = await engine.metric({ name: 'net_sales', period: '2026-W47', compare_to: 'none' });
     engine.close();
-    // (32 - 12.80) + (143 - 0) - refunds dated in W47 (65 + 5); the cancelled order is left out.
-    expect(a.rows[0]!.value).toBeCloseTo(32 - 12.8 + 143 - 70, 2);
+    // (32 - 12.80) + (143 - 0) - the $65 refund in W47. The cancelled order and its $5 refund are both left out.
+    expect(a.rows[0]!.value).toBeCloseTo(32 - 12.8 + 143 - 65, 2);
   });
 });
 

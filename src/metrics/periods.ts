@@ -133,43 +133,33 @@ function lastCompleteWeekEnd(asOf: string): string {
 
 /**
  * The window to compare against. Calendar periods step back one unit (October
- * against September, W47 against W46); to-date periods keep the same elapsed
- * length; week and day based periods go back 364 days for last year, so
- * Mondays line up with Mondays.
+ * against September, W47 against W46), or a year; to-date periods compare the
+ * same elapsed days; day and week based periods go back 364 days for last
+ * year, so Mondays line up with Mondays.
  */
 export function comparePeriod(p: Period, compareTo: CompareTo): Period | null {
   if (compareTo === 'none') return null;
   const length = daysBetween(p.start, p.end);
+  const months = p.unit === 'month' ? 1 : p.unit === 'quarter' ? 3 : p.unit === 'year' ? 12 : 0;
 
-  if (compareTo === 'same_period_last_year') {
-    if (p.unit === 'month' || p.unit === 'quarter' || p.unit === 'year') {
-      const start = addMonths(p.start, -12);
-      const end = p.toDate ? addDays(start, length) : addMonths(p.end, -12);
-      return { ...p, start, end, label: `${relabel(p, start)}${p.toDate ? ' (same days)' : ''}` };
-    }
-    const start = addDays(p.start, -364);
-    return { ...p, start, end: addDays(p.end, -364), label: p.unit === 'week' ? isoWeekLabel(start) : rangeLabel(start, addDays(p.end, -364)) };
+  if (months) {
+    // Calendar units: the previous month/quarter/year, or the same one last year. A to-date
+    // period keeps its number of days, clamped so it never runs into the next unit.
+    const start = addMonths(p.start, compareTo === 'same_period_last_year' ? -12 : -months);
+    const unitEnd = addMonths(start, months);
+    if (!p.toDate) return { ...p, start, end: unitEnd, label: relabel(p, start) };
+    const end = addDays(start, length) < unitEnd ? addDays(start, length) : unitEnd;
+    return { ...p, start, end, label: `${relabel(p, start)}${end < unitEnd ? ' (same days)' : ''}` };
   }
 
-  switch (p.unit) {
-    case 'month':
-    case 'quarter':
-    case 'year': {
-      const months = p.unit === 'month' ? 1 : p.unit === 'quarter' ? 3 : 12;
-      const start = addMonths(p.start, -months);
-      const end = p.toDate ? addDays(start, length) : p.start;
-      return { ...p, start, end, label: `${relabel(p, start)}${p.toDate ? ' (same days)' : ''}` };
-    }
-    default: {
-      const start = addDays(p.start, -length);
-      return {
-        ...p,
-        start,
-        end: p.start,
-        label: p.unit === 'week' ? isoWeekLabel(start) : p.unit === 'day' ? start : rangeLabel(start, p.start),
-      };
-    }
-  }
+  // Days, weeks and ranges step back by whole weeks, so Mondays line up with Mondays:
+  // one period length for previous_period (a week for a to-date week), 364 days for last year.
+  const back = compareTo === 'same_period_last_year' ? 364 : p.unit === 'week' ? 7 : length;
+  const start = addDays(p.start, -back);
+  const end = addDays(start, length);
+  const label =
+    p.unit === 'week' ? `${isoWeekLabel(start)}${p.toDate ? ' (same days)' : ''}` : p.unit === 'day' ? start : rangeLabel(start, end);
+  return { ...p, start, end, label };
 }
 
 function relabel(p: Period, start: string): string {

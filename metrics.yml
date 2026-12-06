@@ -13,7 +13,9 @@
 #           kind "snapshot" a balance as of the last day of the period
 #
 # Definitions follow Shopify's analytics where Shopify has one: returns are
-# counted on the day of the refund, AOV excludes returns, and so on.
+# counted on the day of the refund, AOV excludes returns, and so on. One
+# difference: cancelled orders are left out entirely, sale and refund alike,
+# where Shopify books the sale and then a return.
 
 sources:
   sales:
@@ -40,8 +42,10 @@ sources:
 
   returns:
     # A refund keeps the channel, customer type and code of the order it refunds.
+    # Cancelled orders are left out of sales, so their refunds are left out here too.
     from: refunds r JOIN stores s USING (store_id) LEFT JOIN orders o ON o.order_id = r.order_id
     time: r.refund_date
+    where: o.cancelled IS NOT TRUE
     dimensions:
       store: s.name
       product: coalesce(r.product, '(order level)')

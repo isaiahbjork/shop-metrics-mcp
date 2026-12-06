@@ -18,7 +18,7 @@ export function presentMetric(a: MetricAnswer): string {
   const f = a.metric.format;
   const head = [
     `**${a.metric.label}**${a.by.length ? ` by ${a.by.join(' and ')}` : ''}`,
-    range(a.period) + (a.compare ? ` vs ${a.compare.label}` : '') + (a.grain ? `, by ${a.grain}` : ''),
+    range(a.period) + (a.compare ? ` vs ${range(a.compare)}` : '') + (a.grain ? `, by ${a.grain}` : ''),
     ...(Object.keys(a.filters).length ? [Object.entries(a.filters).map(([k, v]) => `${k} = ${v}`).join(', ')] : []),
   ].join(' · ');
 

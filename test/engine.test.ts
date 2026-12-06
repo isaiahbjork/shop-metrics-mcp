@@ -29,7 +29,8 @@ describe('metric', () => {
     const expected = await one(`
       SELECT (SELECT sum(l.gross_sales - l.discounts) FROM order_lines l JOIN orders o USING (order_id)
               WHERE NOT o.cancelled AND l.order_date >= '${W47.start}' AND l.order_date < '${W47.end}')
-           - (SELECT sum(amount) FROM refunds WHERE refund_date >= '${W47.start}' AND refund_date < '${W47.end}') AS v`);
+           - (SELECT sum(r.amount) FROM refunds r JOIN orders o USING (order_id)
+              WHERE NOT o.cancelled AND r.refund_date >= '${W47.start}' AND r.refund_date < '${W47.end}') AS v`);
     const a = await engine.metric({ name: 'net_sales', period: '2026-W47', compare_to: 'none' });
     expect(a.rows[0]!.value).toBeCloseTo(expected, 2);
     expect(a.period).toEqual({ label: '2026-W47', start: '2026-11-16', end: '2026-11-22' });
@@ -73,6 +74,16 @@ describe('metric', () => {
   it('notes when a period runs past the data', async () => {
     const a = await engine.metric({ name: 'orders', period: '2025-W48' });
     expect(a.notes.join(' ')).toMatch(/covers 2025-11-24 to 2026-11-22; 2025-W47/);
+  });
+});
+
+describe('cancelled orders', () => {
+  it('leave sales and returns alike', async () => {
+    const cancelledRefunds = await one(`SELECT count(*) AS v FROM refunds r JOIN orders o USING (order_id) WHERE o.cancelled`);
+    expect(cancelledRefunds).toBeGreaterThan(0); // the sample has some, so this test means something
+    const a = await engine.metric({ name: 'returns', period: '2025-11-24..2026-11-22', compare_to: 'none' });
+    const expected = await one(`SELECT sum(r.amount) AS v FROM refunds r JOIN orders o USING (order_id) WHERE NOT o.cancelled`);
+    expect(a.rows[0]!.value).toBeCloseTo(expected, 2);
   });
 });
 
