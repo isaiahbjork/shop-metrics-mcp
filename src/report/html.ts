@@ -25,6 +25,7 @@ const MONO = `ui-monospace,SFMono-Regular,Menlo,Consolas,monospace`;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const tone = (v: Flag['verdict']): [string, string] =>
   v === 'bad' ? [C.bad, C.badWash] : v === 'good' ? [C.good, C.goodWash] : [C.neutral, C.neutralWash];
+const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const dateLabel = (start: string, end: string) => {
   const d = (s: string) => new Date(`${s}T00:00:00Z`);
   const day = (s: string) => d(s).getUTCDate();
@@ -154,7 +155,14 @@ ${ar.late.map((l) => `<div style="font:13px/1.5 ${FONT};color:${C.body};margin-t
   <div style="font:600 12px ${FONT};letter-spacing:.08em;text-transform:uppercase;color:${C.muted}">Monday report</div>
   <div style="font:700 26px/1.2 ${FONT};color:${C.ink};margin-top:6px;letter-spacing:-.01em">Week of ${dateLabel(r.week.start, r.week.end)}</div>
   <div style="font:13px/1.5 ${FONT};color:${C.muted};margin-top:6px">${esc(r.week.label)} against ${esc(r.compare.label)} and each store's previous ${r.baseline.length} weeks · ${r.stores.map(esc).join(', ')}</div>
+  <div style="font:12px/1.5 ${FONT};color:${C.muted};margin-top:4px">Data through: ${r.data.map((d) => `${esc(d.label)} ${dayLabel(d.to)}`).join(' · ')}</div>
 </td></tr>
+${r.data
+  .filter((d) => d.stale)
+  .map(
+    (d) => `<tr><td style="padding-top:16px"><div style="background:#fdf2f2;border:1px solid #f3c7c7;border-radius:8px;padding:12px 16px;font:14px/1.5 ${FONT};color:${C.ink}"><strong>${esc(d.label)} stops on ${dayLabel(d.to)}.</strong> This week's numbers from it are incomplete; check that sync or import before acting on them.${factChip(d.fact!)}</div></td></tr>`,
+  )
+  .join('\n')}
 
 <tr><td style="padding-top:24px">
   <div style="background:${C.wash};border:1px solid ${C.line};border-radius:8px;padding:18px 20px">
@@ -198,6 +206,7 @@ export function renderReportText(r: WeeklyReport, narrative: NarrativeResult): s
   const s = narrative.summary;
   return [
     `Monday report, week of ${dateLabel(r.week.start, r.week.end)} (${r.week.label})`,
+    `Data through: ${r.data.map((d) => `${d.label} ${dayLabel(d.to)}`).join(' · ')}`,
     '',
     s.headline,
     ...s.points.map((p) => `- ${p.text} [${p.facts.join(', ')}]`),

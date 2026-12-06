@@ -5,6 +5,7 @@
  */
 import type { Driver, ExplainAnswer, MetricInfo, Mover, Window } from '../metrics/engine.js';
 import { UserError, type MetricsEngine } from '../metrics/engine.js';
+import { addDays } from '../dates.js';
 import { meaningful } from '../metrics/explain.js';
 import { formatChange, formatPct, formatValue, lowerFirst } from '../metrics/format.js';
 import type { Params } from '../warehouse/db.js';
@@ -62,6 +63,8 @@ export interface WeeklyReport {
   flags: Flag[];
   scorecard: ScorecardRow[];
   receivables: Receivables | null;
+  /** How far each source's data reaches. A source that stops before the week ends is `stale` and is said first. */
+  data: { label: string; to: string; stale: boolean; fact: string | null }[];
   facts: Fact[];
   summary: Summary;
   appendix: { label: string; sql: string; params: Params }[];
@@ -83,6 +86,19 @@ export async function buildWeeklyReport(engine: MetricsEngine, opts: { week?: st
     return id;
   };
   const appendix: WeeklyReport['appendix'] = [];
+
+  // A missing ad export or a stuck sync is said up front, not found later in a short week.
+  // A source is stale when its last row is more than two days before the week's last day.
+  const lastDay = addDays(resolved.end, -1);
+  const reach = new Map<string, string>();
+  for (const [name, c] of Object.entries(engine.coverage)) {
+    const label = engine.defs.sources[name]?.label ?? name;
+    if (!reach.has(label) || c.to < reach.get(label)!) reach.set(label, c.to);
+  }
+  const data: WeeklyReport['data'] = [...reach].map(([label, to]) => {
+    const stale = to < addDays(lastDay, -2);
+    return { label, to, stale, fact: stale ? fact(`Data: ${label} ends ${to}, before ${resolved.label} ended on ${lastDay}, so this week's numbers from it are incomplete.`) : null };
+  });
 
   // Business-wide totals.
   const totals: WeeklyReport['totals'] = [];
@@ -173,8 +189,9 @@ export async function buildWeeklyReport(engine: MetricsEngine, opts: { week?: st
     flags,
     scorecard,
     receivables,
+    data,
     facts,
-    summary: templateSummary(flags, receivables, week!, stores.length),
+    summary: templateSummary(flags, receivables, week!, stores.length, data),
     appendix,
   };
 }
@@ -236,13 +253,15 @@ function sharedCause(list: Flag[]): Driver | null {
  * The summary when no model is involved: one line per store, stores with bad news
  * first, and one cause named when the facts give one.
  */
-export function templateSummary(flags: Flag[], ar: Receivables | null, week: Window, storeCount: number): Summary {
+export function templateSummary(flags: Flag[], ar: Receivables | null, week: Window, storeCount: number, data: WeeklyReport['data'] = []): Summary {
   const byStore = new Map<string, Flag[]>();
   for (const f of flags) byStore.set(f.store, [...(byStore.get(f.store) ?? []), f]);
   const worst = (list: Flag[]) => Math.max(0, ...list.filter((f) => f.verdict === 'bad').map((f) => Math.abs(f.z)));
   const stores = [...byStore.entries()].sort((a, b) => worst(b[1]) - worst(a[1]));
 
-  const points: Summary['points'] = [];
+  const points: Summary['points'] = data
+    .filter((d) => d.stale)
+    .map((d) => ({ text: `${d.label} stops on ${d.to}, so this week's numbers from it are incomplete. Check that sync or import first.`, facts: [d.fact!] }));
   for (const [store, list] of stores) {
     const v = (f: Flag, to = false) => `${lowerFirst(f.metric.label)} ${to ? 'to ' : ''}${formatValue(f.value, f.metric.format)} (usually ${formatValue(f.median, f.metric.format)})`;
     const bad = list.filter((f) => f.verdict === 'bad');

@@ -9,7 +9,10 @@ import { sendReport } from '../src/report/email.js';
 import { renderReportHtml, renderReportText } from '../src/report/html.js';
 import { checkSummary, promptFor, recordNarrative, replayNarrative } from '../src/report/narrative.js';
 import { buildWeeklyReport, type WeeklyReport } from '../src/report/weekly.js';
-import { sampleEngine } from './helpers.js';
+import { DuckDBInstance } from '@duckdb/node-api';
+import { copyFileSync } from 'node:fs';
+import { MetricsEngine as Engine } from '../src/metrics/engine.js';
+import { METRICS, sampleEngine, sampleWarehouse } from './helpers.js';
 
 let engine: MetricsEngine;
 let report: WeeklyReport;
@@ -24,6 +27,31 @@ const context = () => promptFor(report).split('\n')[0]!;
 const dewRefunds = () => report.facts.find((f) => f.text.startsWith('Dew Theory, refund rate:'))!.id;
 
 describe('weekly report', () => {
+  it('says where each source ends, and leads with a source that stopped before the week did', async () => {
+    expect(report.data.every((d) => d.to === '2026-11-22' && !d.stale)).toBe(true);
+    expect(renderReportHtml(report, replayNarrative(report, '/nonexistent'))).toContain('Data through: Shopify orders 22 Nov');
+
+    // The week's ad export never arrived.
+    const path = await sampleWarehouse();
+    const noAds = join(mkdtempSync(join(tmpdir(), 'shop-metrics-noads-')), 'w.duckdb');
+    copyFileSync(path, noAds);
+    const db = await DuckDBInstance.create(noAds);
+    const conn = await db.connect();
+    await conn.run("DELETE FROM ad_spend WHERE date > DATE '2026-11-15'");
+    conn.closeSync();
+    db.closeSync();
+    const e = await Engine.open({ warehouse: noAds, metrics: METRICS });
+    try {
+      const r = await buildWeeklyReport(e, { week: '2026-W47' });
+      const ads = r.data.find((d) => d.label.startsWith('Ad spend'))!;
+      expect(ads).toMatchObject({ to: '2026-11-15', stale: true });
+      expect(r.summary.points[0]!.text).toMatch(/^Ad spend .* stops on 2026-11-15/);
+      expect(r.summary.points[0]!.facts).toEqual([ads.fact]);
+    } finally {
+      e.close();
+    }
+  });
+
   it('flags the planted problems, each with a driver', () => {
     expect(report.summary.headline).toBe('8 unusual moves across 3 of 3 stores in 2026-W47');
     const drivers = Object.fromEntries(report.flags.map((f) => [`${f.store}: ${f.metric.name}`, f.why.driver?.segment ?? f.why.partDriver?.segment]));

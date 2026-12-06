@@ -19,6 +19,7 @@
 
 sources:
   sales:
+    label: Shopify orders
     from: order_lines l JOIN orders o USING (order_id) JOIN stores s ON s.store_id = l.store_id
     time: l.order_date
     where: NOT o.cancelled
@@ -31,6 +32,7 @@ sources:
       discount_code: coalesce(o.discount_code, '(none)')
 
   orders:
+    label: Shopify orders
     from: orders o JOIN stores s USING (store_id)
     time: o.order_date
     where: NOT o.cancelled
@@ -41,6 +43,7 @@ sources:
       discount_code: coalesce(o.discount_code, '(none)')
 
   returns:
+    label: Shopify refunds
     # A refund keeps the channel, customer type and code of the order it refunds.
     # Cancelled orders are left out of sales, so their refunds are left out here too.
     from: refunds r JOIN stores s USING (store_id) LEFT JOIN orders o ON o.order_id = r.order_id
@@ -56,6 +59,7 @@ sources:
       reason: coalesce(r.reason, '(none given)')
 
   ads:
+    label: Ad spend (Meta and Google exports)
     from: ad_spend a JOIN stores s USING (store_id)
     time: a.date
     dimensions:
@@ -64,6 +68,7 @@ sources:
       campaign: a.campaign
 
   receivables:
+    label: QuickBooks invoices
     # Open invoices as of a date ($as_of). Payments after that date are
     # ignored, so last month's aging can be rebuilt exactly.
     snapshot: |

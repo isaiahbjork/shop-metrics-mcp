@@ -13,6 +13,8 @@ export type Format = (typeof FORMATS)[number];
 
 const SourceSchema = z
   .object({
+    /** How the report names this source's data, e.g. "Shopify orders". */
+    label: z.string().optional(),
     from: z.string().optional(),
     time: z.string().optional(),
     where: z.string().optional(),
