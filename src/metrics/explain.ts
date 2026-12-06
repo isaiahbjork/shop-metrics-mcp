@@ -20,6 +20,13 @@ export interface ExplainQuery {
 
 export type Driver = Contribution;
 
+/** A driver worth naming carries at least half of the move. */
+export const meaningful = (d: Driver | null | undefined): Driver | null => (d && d.share !== null && d.share >= 0.5 ? d : null);
+
+/** The segments that explain a change: its largest driver and, for a ratio, the driver of the side that moved more. */
+export const causesOf = (x: ExplainAnswer): string[] =>
+  [meaningful(x.drivers[0]), meaningful(x.parts?.focus.driver)].filter((d): d is Driver => d !== null).map((d) => `${d.dimension}=${d.segment}`);
+
 type Part = MetricInfo & { value: number | null; compare_value: number | null };
 
 export interface ExplainAnswer {

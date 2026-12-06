@@ -3,7 +3,7 @@
  * ask` prints. Numbers first, then the SQL that produced them.
  */
 import type { ExplainAnswer, MetricAnswer, MetricsEngine, MoversAnswer } from '../metrics/engine.js';
-import { formatChange, formatPct, formatValue, markdownTable } from '../metrics/format.js';
+import { formatChange, formatPct, formatValue, lowerFirst, markdownTable } from '../metrics/format.js';
 import type { Params } from '../warehouse/db.js';
 
 const range = (w: { label: string; start: string; end: string }) =>
@@ -46,6 +46,9 @@ export function presentMetric(a: MetricAnswer): string {
   ].join('\n\n');
 }
 
+/** a, b and c */
+const listOf = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+
 export function presentMovers(m: MoversAnswer, engine: MetricsEngine): string {
   const cfg = engine.defs.report;
   const base = m.baseline.length ? `${m.baseline[0]!.label} to ${m.baseline.at(-1)!.label}` : 'previous periods';
@@ -60,11 +63,23 @@ export function presentMovers(m: MoversAnswer, engine: MetricsEngine): string {
     m.compare ? formatChange(x.value, x.compare_value, x.metric.format) : '-',
   ]);
   const top = m.sql.slice(0, 2);
+  const label = (name: string) => lowerFirst(engine.requireMetric(name).label);
+  const linked = new Map<string, { moves: string[]; causes: Set<string> }>();
+  for (const x of m.movers.filter((x) => x.linked_to?.length)) {
+    const entry = linked.get(x.segment) ?? { moves: [], causes: new Set<string>() };
+    entry.moves.push(lowerFirst(x.metric.label));
+    for (const n of x.linked_to!) entry.causes.add(label(n));
+    linked.set(x.segment, entry);
+  }
+  const linkNotes = [...linked].map(
+    ([segment, e]) => `Note: ${segment}: ${listOf(e.moves)} ${e.moves.length > 1 ? 'are' : 'is'} marked "check", not good: the same cause moved ${listOf([...e.causes])} the wrong way.`,
+  );
   return [
     `**What moved** · ${range(m.period)}${m.by ? `, by ${m.by}` : ''}`,
-    `Each row is compared with its own median over ${base}. A row is unusual (good, bad, or "check" for a metric that is neither) when |z| >= ${cfg.min_z} on a robust (median/MAD) scale and it moved at least ` +
+    `Each row is compared with its own median over ${base}. A row is unusual (good, bad, or "check": neither by itself, or good news that shares its cause with bad news) when |z| >= ${cfg.min_z} on a robust (median/MAD) scale and it moved at least ` +
       `${Math.round((cfg.min_change.currency ?? 0) * 100)}% (${((cfg.min_change.percent ?? 0) * 100).toFixed(1)} pts for rates).`,
     markdownTable(['unusual', 'metric', m.by ?? 'scope', m.period.label, 'median', 'vs median', 'z', m.compare ? `vs ${m.compare.label.replace(/^\d{4}-(W\d+)$/, '$1')}` : 'vs prior'], rows),
+    ...linkNotes,
     ...m.notes.map((n) => `Note: ${n}`),
     `SQL: ${m.sql.length} read-only statements ran (all are in the structured result). The first metric's two:`,
     ...top.map((s) => `\`\`\`sql\n${s}\n\`\`\``),

@@ -8,7 +8,7 @@ import { isUnusual, scoreAgainstBaseline, type BaselineScore } from './baseline.
 import { compile, MAX_ROWS, type Grain } from './compile.js';
 import { loadDefinitions, sourceOf, type Definitions, type Format, type MetricDef } from './definitions.js';
 import { closest, num } from './format.js';
-import { explainChange, type ExplainAnswer, type ExplainQuery } from './explain.js';
+import { causesOf, explainChange, type ExplainAnswer, type ExplainQuery } from './explain.js';
 import { comparePeriod, month, PeriodError, PERIOD_HELP, resolvePeriod, week, type CompareTo, type Period } from './periods.js';
 
 /** A problem the caller can fix (unknown metric, bad period). The MCP server returns these as tool errors. */
@@ -75,8 +75,14 @@ export interface Mover {
   /** The baseline values, oldest first (one per baseline period). */
   history: (number | null)[];
   unusual: boolean;
-  /** Whether the move is good news, given the metric's `good` direction. */
+  /**
+   * Whether the move is good news, given the metric's `good` direction. A good move
+   * with the same cause as a bad one in the same segment is 'neutral' (shown as
+   * "check"): a leaked discount code brings orders and costs margin.
+   */
   verdict: 'good' | 'bad' | 'neutral';
+  /** The bad moves (metric names) that share this move's cause, when that downgraded it. */
+  linked_to?: string[];
 }
 
 export interface MoversAnswer {
@@ -356,7 +362,7 @@ export class MetricsEngine {
     await this.refresh();
     checkOneOf('compare_to', q.compare_to, COMPARES.filter((c) => c !== 'none'));
     const period = this.resolve(q.period ?? 'last_week');
-    const compareTo = q.compare_to ?? 'previous_period';
+    const compareTo = (q.compare_to ?? 'previous_period') as Exclude<CompareTo, 'none'>; // 'none' was refused above
     const names = q.metrics?.length ? q.metrics : this.defs.report.metrics;
     const n = this.defs.report.baseline_weeks;
     const movers: Mover[] = [];
@@ -395,6 +401,7 @@ export class MetricsEngine {
         });
       }
     }
+    await this.linkSharedCauses(movers, q.period ?? 'last_week', compareTo);
     const strength = (x: Mover) => (x.baseline ? Math.abs(x.baseline.z) : Math.abs(x.change_pct ?? 0));
     movers.sort((a, b) => Number(b.unusual) - Number(a.unusual) || strength(b) - strength(a));
     const compare = comparePeriod(period, compareTo);
@@ -407,6 +414,31 @@ export class MetricsEngine {
       sql,
       notes: [...new Set(notes)],
     };
+  }
+
+  /**
+   * Good news with the same cause as bad news in the same segment isn't good news.
+   * Only segments with both an unusual good move and an unusual bad one are explained,
+   * so an ordinary week costs no extra queries.
+   */
+  private async linkSharedCauses(movers: Mover[], period: string, compareTo: Exclude<CompareTo, 'none'>): Promise<void> {
+    const unusual = movers.filter((m) => m.unusual);
+    for (const segment of new Set(unusual.map((m) => m.segment))) {
+      const here = unusual.filter((m) => m.segment === segment);
+      if (!here.some((m) => m.verdict === 'good') || !here.some((m) => m.verdict === 'bad')) continue;
+      const causes = new Map<Mover, string[]>();
+      for (const m of here) {
+        const filters = m.dimension ? { [m.dimension]: segment } : {};
+        causes.set(m, causesOf(await explainChange(this, { name: m.metric.name, period, compare_to: compareTo, filters })));
+      }
+      for (const good of here.filter((m) => m.verdict === 'good')) {
+        const bad = here.filter((m) => m.verdict === 'bad' && causes.get(m)!.some((c) => causes.get(good)!.includes(c)));
+        if (bad.length) {
+          good.verdict = 'neutral';
+          good.linked_to = bad.map((b) => b.metric.name);
+        }
+      }
+    }
   }
 
   /** Why a metric changed: see explain.ts. */

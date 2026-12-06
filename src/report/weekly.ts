@@ -5,6 +5,7 @@
  */
 import type { Driver, ExplainAnswer, MetricInfo, Mover, Window } from '../metrics/engine.js';
 import { UserError, type MetricsEngine } from '../metrics/engine.js';
+import { meaningful } from '../metrics/explain.js';
 import { formatChange, formatPct, formatValue, lowerFirst } from '../metrics/format.js';
 import type { Params } from '../warehouse/db.js';
 
@@ -66,8 +67,6 @@ export interface WeeklyReport {
   appendix: { label: string; sql: string; params: Params }[];
 }
 
-/** A driver worth naming carries at least half of the move. */
-const meaningful = (d: Driver | null | undefined) => (d && d.share !== null && d.share >= 0.5 ? d : null);
 
 export async function buildWeeklyReport(engine: MetricsEngine, opts: { week?: string } = {}): Promise<WeeklyReport> {
   const period = opts.week ?? 'last_week';
@@ -139,21 +138,10 @@ export async function buildWeeklyReport(engine: MetricsEngine, opts: { week?: st
       z: b.z,
       vsMedian: f === 'percent' ? formatChange(m.value, b.median, 'percent') : formatPct(b.change),
       verdict: m.verdict,
-      linkedTo: [],
+      linkedTo: (m.linked_to ?? []).map((n) => lowerFirst(engine.requireMetric(n).label)),
       series: [...m.history, m.value],
       why: { summary: x.summary, driver: meaningful(x.drivers[0]), partDriver: meaningful(focus?.driver), partLabel: focus ? x.parts![focus.part].label : null },
     });
-  }
-
-  // Good news with the same cause as bad news in the same store isn't good news: a leaked
-  // discount code brings orders and costs margin. Those moves are shown as "check", not green.
-  for (const f of flags) {
-    if (f.verdict !== 'good') continue;
-    const bad = flags.filter((g) => g.store === f.store && g.verdict === 'bad' && sharedCause([f, g]));
-    if (bad.length) {
-      f.verdict = 'neutral';
-      f.linkedTo = bad.map((g) => lowerFirst(g.metric.label));
-    }
   }
 
   // Bad news first, then the rest, each by how unusual it is.

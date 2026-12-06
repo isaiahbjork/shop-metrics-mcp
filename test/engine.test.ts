@@ -165,6 +165,15 @@ describe('top_movers', () => {
     expect(m.baseline.map((w) => w.label)).toEqual(['2026-W39', '2026-W40', '2026-W41', '2026-W42', '2026-W43', '2026-W44', '2026-W45', '2026-W46']);
   });
 
+  it("doesn't call the leaked code's extra orders good news when the same code cost margin", async () => {
+    const a = await engine.topMovers({ period: '2026-W47', by: 'store', limit: 50 });
+    const at = (metric: string) => a.movers.find((m) => m.metric.name === metric && m.segment === 'Hearthwood Coffee')!;
+    for (const metric of ['new_customers', 'orders', 'net_sales']) {
+      expect(at(metric)).toMatchObject({ unusual: true, verdict: 'neutral', linked_to: ['gross_margin'] });
+    }
+    expect(at('gross_margin').verdict).toBe('bad');
+  });
+
   it('stays quiet in ordinary weeks: at most 16 flags in the 40 weeks before', async () => {
     let flags = 0;
     for (let w = 7; w <= 46; w++) {
