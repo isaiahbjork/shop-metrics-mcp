@@ -4,7 +4,7 @@
  * call with its arguments and the result the model received, and Claude's
  * reply. Nothing is written here but the page around the transcript.
  */
-import { esc, inline, sqlHtml } from './html.js';
+import { esc, head, inline, sqlHtml } from './html.js';
 
 interface Call { kind: 'call'; id: string; tool: string; input: Record<string, unknown>; result?: string; error?: boolean }
 interface Reply { kind: 'reply'; text: string }
@@ -150,8 +150,11 @@ export function claudePage(turns: Turn[], opts: { css: string; fonts: string; in
   const calls = turns.flatMap((t) => t.items).filter((x) => x.kind === 'call').length;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Claude session · shop-metrics-mcp</title>
-<meta name="description" content="A recorded Claude Code session answering questions about three stores through the shop-metrics MCP server.">
+${head({
+  title: 'Three questions to Claude, answered through shop-metrics-mcp',
+  description: `A recorded Claude Code session: what moved last week, why a refund rate jumped, who owes money. ${plural(calls, 'tool call')}, each with the result Claude received and its SQL.`,
+  path: 'claude.html',
+})}
 ${opts.fonts}
 <style>
 ${opts.css}

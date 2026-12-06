@@ -16,6 +16,30 @@ export const sqlHtml = (code: string) =>
     .replace(/('[^']*')/g, '<span class="s">$1</span>')
     .replace(SQL_WORDS, '<span class="k">$1</span>');
 
+export const SITE_URL = 'https://isaiahbjork.github.io/shop-metrics-mcp/';
+
+/** Title, description and the link-card tags (Open Graph, Twitter) for one page. `path` is relative to the site root. */
+export function head(o: { title: string; description: string; path: string }): string {
+  const tags = [
+    `<title>${esc(o.title)}</title>`,
+    `<meta name="description" content="${esc(o.description)}">`,
+    '<meta property="og:type" content="website">',
+    '<meta property="og:site_name" content="shop-metrics-mcp">',
+    `<meta property="og:title" content="${esc(o.title)}">`,
+    `<meta property="og:description" content="${esc(o.description)}">`,
+    `<meta property="og:url" content="${SITE_URL}${o.path}">`,
+    `<meta property="og:image" content="${SITE_URL}og.png">`,
+    '<meta property="og:image:width" content="1200">',
+    '<meta property="og:image:height" content="630">',
+    `<meta property="og:image:alt" content="Claude explaining a jump in a store's refund rate through the shop-metrics tools. Signed Isaiah Bjorklund.">`,
+    '<meta name="twitter:card" content="summary_large_image">',
+    `<meta name="twitter:title" content="${esc(o.title)}">`,
+    `<meta name="twitter:description" content="${esc(o.description)}">`,
+    `<meta name="twitter:image" content="${SITE_URL}og.png">`,
+  ];
+  return tags.join('\n');
+}
+
 export const FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">`;
 

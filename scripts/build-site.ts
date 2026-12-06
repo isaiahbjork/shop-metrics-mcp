@@ -5,7 +5,7 @@
  *
  *   npx tsx src/cli.ts build --sample && npx tsx scripts/build-site.ts
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, ROOT } from '../src/config.js';
 import { MetricsEngine, UserError } from '../src/metrics/engine.js';
@@ -14,7 +14,7 @@ import { renderReportHtml } from '../src/report/html.js';
 import { replayNarrative } from '../src/report/narrative.js';
 import { buildWeeklyReport } from '../src/report/weekly.js';
 import { claudePage, parseTranscript } from './claude-page.js';
-import { BASE_CSS, esc, FONTS, inline, sqlHtml } from './html.js';
+import { BASE_CSS, esc, FONTS, head, inline, sqlHtml } from './html.js';
 
 type Call = { tool: 'list_metrics' | 'metric' | 'top_movers' | 'explain'; args: Record<string, unknown> };
 const QUESTIONS: { q: string; call: Call }[] = [
@@ -87,8 +87,11 @@ function page(items: { q: string; call: Call; html: string; error: boolean }[], 
   const callText = (c: Call) => `${c.tool}(${Object.entries(c.args).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ')})`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>shop-metrics-mcp</title>
-<meta name="description" content="Ask Claude about your store's numbers through a read-only metrics layer. Every answer shows the SQL it ran.">
+${head({
+  title: 'shop-metrics-mcp: ask Claude about your store\'s numbers, see the SQL',
+  description: 'An MCP server over a read-only metrics layer for Shopify, QuickBooks Online and ad spend. Every answer shows the SQL it ran, and a Monday report flags what moved.',
+  path: '',
+})}
 ${FONTS}
 <style>
 ${BASE_CSS}
@@ -177,6 +180,7 @@ async function main() {
       writeFileSync(join(out, 'claude.html'), claudePage(turns, { css: BASE_CSS, fonts: FONTS, indexHref: './', reportHref: reportFile, asOf: engine.asOf }));
     }
     writeFileSync(join(out, '.nojekyll'), '');
+    copyFileSync(join(ROOT, 'docs', 'og.png'), join(out, 'og.png'));
     console.log(`Built _site/index.html (${items.length} answers) and _site/${reportFile} (summary: ${narrative.source}).`);
   } finally {
     engine.close();
