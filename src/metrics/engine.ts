@@ -464,6 +464,7 @@ export class MetricsEngine {
   }
 }
 
+const lowerFirst = (label: string) => (/^[A-Z][a-z]/.test(label) ? label[0]!.toLowerCase() + label.slice(1) : label);
 const pct = (share: number) => `${Math.round(share * 100)}%`;
 
 function summarize(m: MetricDef, total: MetricRow, parts: ExplainAnswer['parts'], drivers: Driver[], filters: Record<string, string>): string {
@@ -474,13 +475,8 @@ function summarize(m: MetricDef, total: MetricRow, parts: ExplainAnswer['parts']
   const dir = cur > prev ? 'rose' : cur < prev ? 'fell' : 'was flat';
   const out = [`${m.label}${scope} ${dir}: ${formatValue(prev, m.format)} to ${formatValue(cur, m.format)} (${formatChange(cur, prev, m.format)}).`];
   if (parts) {
-    const { numerator: n, denominator: d, focus } = parts;
+    const { numerator: n, denominator: d } = parts;
     out.push(`${n.label} ${formatChange(n.value, n.compare_value, n.format)}; ${d.label} ${formatChange(d.value, d.compare_value, d.format)}.`);
-    const f = focus.driver;
-    if (f && f.share !== null && f.share >= 0.5) {
-      const p = parts[focus.part];
-      out.push(`Most of the ${p.label.toLowerCase()} move is ${f.dimension} = ${f.segment} (${pct(f.share)}).`);
-    }
   }
   const top = drivers[0];
   if (top && top.share !== null && Math.abs(cur - prev) > 0) {
@@ -490,8 +486,15 @@ function summarize(m: MetricDef, total: MetricRow, parts: ExplainAnswer['parts']
       line += rateShare >= 0.6 ? ' (its own rate moved)' : rateShare <= 0.4 ? ' (its share of the mix moved)' : ' (both its rate and its share moved)';
     }
     out.push(`${line}.`);
-    const second = drivers.find((x) => x.dimension !== top.dimension && x.share !== null && x.share >= 0.5);
+    // Skip a parent or child of the top driver (SPF 40 Fluid and Sunscreen carry the same change).
+    const second = drivers.find(
+      (x) => x.dimension !== top.dimension && x.share !== null && x.share >= 0.5 && x.weight <= 0.5 && Math.abs(x.contribution - top.contribution) > Math.abs(top.contribution) * 0.01,
+    );
     if (second) out.push(`Also: ${second.dimension} = ${second.segment} (${pct(second.share!)}).`);
+  }
+  const f = parts?.focus.driver;
+  if (parts && f && f.share !== null && f.share >= 0.5) {
+    out.push(`Most of the ${lowerFirst(parts[parts.focus.part].label)} move is ${f.dimension} = ${f.segment} (${pct(f.share)}).`);
   }
   return out.join(' ');
 }

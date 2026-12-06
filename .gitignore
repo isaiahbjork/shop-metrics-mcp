@@ -8,3 +8,4 @@ data/live/
 audit.jsonl
 coverage/
 stores.yml
+_site/

@@ -19,7 +19,8 @@
     "sample": "tsx src/cli.ts sample",
     "report": "tsx src/cli.ts report",
     "serve": "tsx src/cli.ts serve",
-    "shop-metrics": "tsx src/cli.ts"
+    "shop-metrics": "tsx src/cli.ts",
+    "site": "tsx scripts/build-site.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.17.0",
