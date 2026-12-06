@@ -8,7 +8,7 @@ An MCP server over a small, read-only metrics layer. Shopify orders, QuickBooks 
 
 ![A recorded Claude Code session: three questions about the stores, each answered through the server's tools, with every call and its arguments shown](docs/claude.gif)
 
-A recorded run, not a staged one: Claude Code with this server as its only tool source answered three questions on the sample data. [How it was recorded](#recorded-run-claude-code), the [transcript](docs/recording/transcript.jsonl) and the server's own [audit log](docs/recording/audit.jsonl) of the same calls.
+A recorded run, not a staged one: Claude Code with this server as its only tool source answered three questions on the sample data, replayed here from its transcript. [How it was recorded](#recorded-run-claude-code), the [transcript](docs/recording/transcript.jsonl) and the server's own [audit log](docs/recording/audit.jsonl) of the same calls.
 
 ## Quickstart
 
@@ -96,7 +96,7 @@ metrics:
     sql: sum(open_balance)
 ```
 
-18 metrics ship: gross sales, discounts, returns, net sales, COGS, gross profit, gross margin, orders, order revenue, AOV, new customers, refund rate, ad spend, attributed revenue, platform ROAS, blended ROAS (MER), accounts receivable and overdue receivables. A formula or ratio can only be split by dimensions every part shares, which the loader works out and checks at startup, along with cycles, unknown references and formulas that would add non-additive counts. One deliberate difference from Shopify's reports: a cancelled order is left out entirely, sale and refund alike, where Shopify books the sale and then a return.
+18 metrics ship: gross sales, discounts, returns, net sales, COGS, gross profit, gross margin, orders, order revenue, AOV, new customers, refund rate, ad spend, attributed revenue, platform ROAS, blended ROAS (MER), accounts receivable and overdue receivables. A formula or ratio can only be split by dimensions every part shares, which the loader works out and checks at startup, along with cycles, unknown references and formulas that would add non-additive counts. One deliberate difference from Shopify's reports: a cancelled order is left out entirely, sale and refund alike, where Shopify books the sale and then a return. So a later cancellation restates the week the order was placed in.
 
 For `net_sales by store` against the previous week, the compiler scans each source once, joins on the requested dimensions, and pivots the two periods:
 
@@ -157,13 +157,15 @@ node dist/cli.js report --email owner@example.com          # sends over SMTP_URL
 
 [![The Monday report for 2026-W47 on the sample data](docs/report.png)](https://isaiahbjork.github.io/shop-metrics-mcp/report/2026-W47.html)
 
-It checks nine metrics per store, flags unusual moves with the likely driver, shows a store-by-metric scorecard, AR aging from QuickBooks with the accounts that are 61+ days late, the numbered facts, and the SQL behind each number. The HTML is table-based with inline styles so it survives email clients. Run it from cron on Monday mornings:
+It says how far each source's data reaches and leads with any source that stopped before the week ended (a missed ad export, a stuck sync). It checks nine metrics per store, flags unusual moves with the likely driver, shows a store-by-metric scorecard, AR aging from QuickBooks with the accounts that are 61+ days late, the numbered facts, and the SQL behind each number. The HTML is table-based with inline styles so it survives email clients. Run it from cron on Monday mornings:
 
 ```cron
-0 7 * * 1  cd /srv/shop-metrics && node dist/cli.js sync shopify && node dist/cli.js sync quickbooks && node dist/cli.js build && node dist/cli.js report --email ops@example.com
+0 7 * * 1  cd /srv/shop-metrics && node dist/cli.js sync shopify && node dist/cli.js sync quickbooks && node dist/cli.js build && (node dist/cli.js record || true) && node dist/cli.js report --email ops@example.com
 ```
 
-The plain-English summary at the top is the one step that uses the Claude API. `shop-metrics record --week 2026-W47` makes one call (`claude-sonnet-5-5`, structured output, about a cent) and saves the request, raw response, token usage and cost to `recordings/`. Reports replay the recording, so a report never calls the API on its own, and a recording made from different numbers is ignored. **The sample report on Pages currently shows the template summary; the recorded run will replace it** once it has been made with a real key.
+Ad spend has no API sync: someone runs `import-ads` on the week's Meta and Google CSV exports before Monday (both platforms can email a scheduled export). If they don't, the report says so at the top instead of showing a quiet week. `record` writes that week's summary; if it fails, the report goes out with the template summary.
+
+The plain-English summary at the top is the one step that uses the Claude API. `node dist/cli.js record --week 2026-W47` makes one call (`claude-sonnet-5-5`, structured output, about a cent) and saves the request, raw response, token usage and cost to `recordings/`. Reports replay the recording, so a report never calls the API on its own, and a recording made from different numbers is ignored. **The sample report on Pages currently shows the template summary; the recorded run will replace it** once it has been made with a real key.
 
 ## Connectors
 
