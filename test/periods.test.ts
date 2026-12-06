@@ -58,17 +58,17 @@ describe('comparePeriod', () => {
   });
 
   it('compares to-date periods with the same elapsed days, never past the previous unit', () => {
-    expect(c('this_month', 'previous_period')).toEqual(['2026-10-01', '2026-10-23', '2026-10 (same days)']);
+    expect(c('this_month', 'previous_period')).toEqual(['2026-10-01', '2026-10-23', '2026-10, same days']);
     const cmp = (expr: string, asOf: string) => {
       const p = comparePeriod(resolvePeriod(expr, asOf), 'previous_period')!;
       return [p.start, p.end, p.label];
     };
     // Monday-Wednesday against last Monday-Wednesday.
-    expect(cmp('this_week', '2026-11-18')).toEqual(['2026-11-09', '2026-11-12', '2026-W46 (same days)']);
+    expect(cmp('this_week', '2026-11-18')).toEqual(['2026-11-09', '2026-11-12', '2026-W46, same days']);
     // March 1-31 against all of February, not February plus three days of March.
     expect(cmp('this_month', '2026-03-31')).toEqual(['2026-02-01', '2026-03-01', '2026-02']);
     expect(cmp('this_month', '2026-05-31')).toEqual(['2026-04-01', '2026-05-01', '2026-04']);
-    expect(cmp('this_quarter', '2026-05-31')).toEqual(['2026-01-01', '2026-03-03', '2026-Q1 (same days)']);
+    expect(cmp('this_quarter', '2026-05-31')).toEqual(['2026-01-01', '2026-03-03', '2026-Q1, same days']);
   });
 
   it('compares weeks with the same weekdays last year, and months with the same month', () => {

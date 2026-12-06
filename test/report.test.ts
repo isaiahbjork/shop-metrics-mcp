@@ -145,7 +145,7 @@ describe('recording and replay', () => {
 
   it('falls back to the template when nothing is recorded', () => {
     const r = replayNarrative(report, mkdtempSync(join(tmpdir(), 'shop-metrics-rec-')));
-    expect(r.source === 'template' && r.reason).toContain('shop-metrics record --week 2026-W47');
+    expect(r.source === 'template' && r.reason).toContain('node dist/cli.js record --week 2026-W47');
   });
 });
 

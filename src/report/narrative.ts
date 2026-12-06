@@ -1,6 +1,6 @@
 /**
  * The one step that uses a model: Claude turns the report's facts into a short
- * plain-English summary. It runs once per report (`shop-metrics record`), and
+ * plain-English summary. It runs once per report (`node dist/cli.js record`), and
  * the request, the raw response, the token usage and the cost are saved to
  * recordings/. Reports replay the recording, so a report never calls the API
  * by accident and the summary shown is always one a person can audit.
@@ -98,7 +98,7 @@ export function recordingPath(dir: string, week: string): string {
 export function replayNarrative(report: WeeklyReport, dir: string): NarrativeResult {
   const path = recordingPath(dir, report.week.label);
   const template = (reason: string): NarrativeResult => ({ source: 'template', summary: report.summary, reason });
-  if (!existsSync(path)) return template(`No recorded summary for ${report.week.label}. Run \`shop-metrics record --week ${report.week.label}\` with an Anthropic API key.`);
+  if (!existsSync(path)) return template(`No recorded summary for ${report.week.label}. Run \`node dist/cli.js record --week ${report.week.label}\` with an Anthropic API key.`);
   const rec = JSON.parse(readFileSync(path, 'utf8')) as Recording;
   if (rec.facts_sha256 !== factsHash(report.facts)) return template(`The recorded summary for ${report.week.label} was written from different numbers; record it again.`);
   const problems = checkSummary(rec.summary, report.facts, promptFor(report).split('\n')[0]!);

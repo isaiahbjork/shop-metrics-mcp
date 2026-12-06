@@ -48,7 +48,7 @@ Ask (the same answers the MCP tools give)
 Monday report
   report [--week 2026-W47] [--out out] [--email a@x.com,b@y.com]
                                    Write out/report-<week>.html (+ .json); with --email, send it over SMTP_URL
-  record [--week 2026-W47] [--model claude-opus-5-5]
+  record [--week 2026-W47] [--model claude-sonnet-5-5]
                                    One live Claude call that writes the summary to recordings/ (needs ANTHROPIC_API_KEY)
 
 MCP server

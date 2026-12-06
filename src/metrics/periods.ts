@@ -149,7 +149,7 @@ export function comparePeriod(p: Period, compareTo: CompareTo): Period | null {
     const unitEnd = addMonths(start, months);
     if (!p.toDate) return { ...p, start, end: unitEnd, label: relabel(p, start) };
     const end = addDays(start, length) < unitEnd ? addDays(start, length) : unitEnd;
-    return { ...p, start, end, label: `${relabel(p, start)}${end < unitEnd ? ' (same days)' : ''}` };
+    return { ...p, start, end, label: `${relabel(p, start)}${end < unitEnd ? ', same days' : ''}` };
   }
 
   // Days, weeks and ranges step back by whole weeks, so Mondays line up with Mondays:
@@ -158,7 +158,7 @@ export function comparePeriod(p: Period, compareTo: CompareTo): Period | null {
   const start = addDays(p.start, -back);
   const end = addDays(start, length);
   const label =
-    p.unit === 'week' ? `${isoWeekLabel(start)}${p.toDate ? ' (same days)' : ''}` : p.unit === 'day' ? start : rangeLabel(start, end);
+    p.unit === 'week' ? `${isoWeekLabel(start)}${p.toDate ? ', same days' : ''}` : p.unit === 'day' ? start : rangeLabel(start, end);
   return { ...p, start, end, label };
 }
 
