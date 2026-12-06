@@ -6,9 +6,9 @@ import { addDays, addMonths, daysBetween, isoWeekday } from '../dates.js';
 import { Warehouse, type Params, type ResultRow } from '../warehouse/db.js';
 import { isUnusual, scoreAgainstBaseline, type BaselineScore } from './baseline.js';
 import { compile, MAX_ROWS, type Grain } from './compile.js';
-import { loadDefinitions, type Definitions, type Format, type MetricDef } from './definitions.js';
-import { closest, formatChange, formatValue } from './format.js';
-import { decomposeRatio, decomposeSum, type Contribution } from './decompose.js';
+import { loadDefinitions, sourceOf, type Definitions, type Format, type MetricDef } from './definitions.js';
+import { closest, num } from './format.js';
+import { explainChange, type ExplainAnswer, type ExplainQuery } from './explain.js';
 import { comparePeriod, month, PeriodError, PERIOD_HELP, resolvePeriod, week, type CompareTo, type Period } from './periods.js';
 
 /** A problem the caller can fix (unknown metric, bad period). The MCP server returns these as tool errors. */
@@ -89,34 +89,12 @@ export interface MoversAnswer {
   notes: string[];
 }
 
-export type Driver = Contribution;
-
-type Part = MetricInfo & { value: number | null; compare_value: number | null };
-
-export interface ExplainAnswer {
-  metric: MetricInfo;
-  period: Window;
-  compare: Window;
-  filters: Record<string, string>;
-  total: MetricRow;
-  /** Ratios: how the numerator and denominator moved, and what drove the one that moved more. */
-  parts?: { numerator: Part; denominator: Part; focus: { part: 'numerator' | 'denominator'; driver: Driver | null } };
-  drivers: Driver[];
-  by_dimension: Record<string, Driver[]>;
-  summary: string;
-  sql: string[];
-  /** Parameters shared by every statement in `sql`. */
-  params: Params;
-  notes: string[];
-}
-
 const alignedTo = (grain: Grain, p: Period) =>
   grain === 'day' ||
   (grain === 'week' ? isoWeekday(p.start) === 1 && isoWeekday(p.end) === 1 : p.start.endsWith('-01') && p.end.endsWith('-01'));
 const toWindow = (p: Period): Window => ({ label: p.label, start: p.start, end: addDays(p.end, -1) });
 /** Six decimals: exact for money, plenty for rates, and no 0.30000000000000004 in answers. */
 const round = (x: number) => Math.round(x * 1e6) / 1e6;
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 export class MetricsEngine {
   private constructor(
@@ -264,7 +242,7 @@ export class MetricsEngine {
   }
 
   async dimensionValues(m: MetricDef, d: string): Promise<string[]> {
-    const src = this.defs.sources[(this.defs.metrics[m.leaves[0]!] as { source: string }).source]!;
+    const src = sourceOf(this.defs, m.leaves[0]!);
     const from = src.snapshot ? `(${src.snapshot}) AS s` : src.from;
     const rows = await this.db.query(
       `SELECT DISTINCT ${src.dimensions[d]!.trim()} AS v FROM ${from} ORDER BY 1 LIMIT 500`,
@@ -276,7 +254,7 @@ export class MetricsEngine {
   private coverageNotes(m: MetricDef, periods: Period[]): string[] {
     const notes: string[] = [];
     for (const leaf of m.leaves) {
-      const srcName = (this.defs.metrics[leaf] as { source: string }).source;
+      const srcName = sourceOf(this.defs, leaf).name;
       const cov = this.coverage[srcName];
       if (!cov) continue;
       for (const p of periods) {
@@ -388,115 +366,11 @@ export class MetricsEngine {
     };
   }
 
-  async explain(q: { name: string; period?: string; compare_to?: Exclude<CompareTo, 'none'>; filters?: Record<string, string> }): Promise<ExplainAnswer> {
-    const m = this.requireMetric(q.name);
-    const filters = q.filters ?? {};
-    const base = { period: q.period ?? 'last_week', compare_to: q.compare_to ?? ('previous_period' as const), filters };
-    const totalAnswer = await this.metric({ ...base, name: m.name });
-    const total = totalAnswer.rows[0] ?? ({ value: null, compare_value: null, change: null, change_pct: null } as MetricRow);
-    const sql = [totalAnswer.sql];
-    const change = num(total.change) ?? 0;
-
-    const notes = [...totalAnswer.notes];
-    const contributions = async (metric: MetricDef, totalChange: number, compareTotal: number | null) => {
-      const out: Record<string, Driver[]> = {};
-      for (const d of metric.dimensions.filter((x) => !(x in filters))) {
-        const a = await this.metric({ ...base, name: metric.name, by: [d] });
-        sql.push(a.sql);
-        const rows = a.rows.map((r) => ({
-          segment: String(r[d]),
-          value: num(r.value),
-          compare_value: num(r.compare_value),
-          numerator: num(r.numerator),
-          denominator: num(r.denominator),
-          compare_numerator: num(r.compare_numerator),
-          compare_denominator: num(r.compare_denominator),
-        }));
-        if (metric.kind !== 'ratio') out[d] = decomposeSum(d, rows, totalChange);
-        else if (compareTotal !== null) {
-          const split = decomposeRatio(d, rows, totalChange, compareTotal);
-          if (split) out[d] = split;
-          else notes.push(`Not split by ${d}: a ${d} has a negative ${this.requireMetric(metric.denominator).label.toLowerCase()} in one period, so its weight in the ratio means nothing.`);
-        }
-      }
-      return out;
-    };
-    // A driver moved the same way as the total and wasn't most of the business to begin
-    // with ("orders with no discount code" carrying 94% of a change explains nothing).
-    // The best driver is the segment whose contribution comes closest to the whole
-    // change; among near-ties, the smaller (more specific) segment.
-    const fit = (x: Driver) => Math.floor(Math.abs(x.share! - 1) / 0.15);
-    const rank = (byDim: Record<string, Driver[]>) =>
-      Object.values(byDim)
-        .flatMap((list) => (list.length > 1 ? list.slice(0, 3) : []))
-        .filter((x) => x.share !== null && x.share > 0 && x.weight <= 0.75)
-        .sort((x, y) => fit(x) - fit(y) || x.weight - y.weight);
-
-    const byDimension = await contributions(m, change, num(total.compare_value));
-    const drivers = rank(byDimension);
-
-    let parts: ExplainAnswer['parts'];
-    if (m.kind === 'ratio') {
-      const pn = this.requireMetric(m.numerator);
-      const pd = this.requireMetric(m.denominator);
-      const numerator = { ...this.info(pn), value: num(total.numerator), compare_value: num(total.compare_numerator) };
-      const denominator = { ...this.info(pd), value: num(total.denominator), compare_value: num(total.compare_denominator) };
-      const rel = (p: Part) => (p.value !== null && p.compare_value ? Math.abs(p.value / p.compare_value - 1) : 0);
-      const which = rel(denominator) > rel(numerator) ? 'denominator' : 'numerator';
-      const focus = which === 'numerator' ? { def: pn, part: numerator } : { def: pd, part: denominator };
-      const partChange = (focus.part.value ?? 0) - (focus.part.compare_value ?? 0);
-      const driver = rank(await contributions(focus.def, partChange, null))[0] ?? null;
-      parts = { numerator, denominator, focus: { part: which, driver } };
-    }
-
-    return {
-      metric: this.info(m),
-      period: totalAnswer.period,
-      compare: totalAnswer.compare!,
-      filters,
-      total,
-      parts,
-      drivers: drivers.slice(0, 6),
-      by_dimension: Object.fromEntries(Object.entries(byDimension).map(([d, list]) => [d, list.slice(0, 5)])),
-      summary: summarize(m, total, parts, drivers, filters),
-      sql,
-      params: totalAnswer.params,
-      notes,
-    };
+  /** Why a metric changed: see explain.ts. */
+  explain(q: ExplainQuery): Promise<ExplainAnswer> {
+    return explainChange(this, q);
   }
+
 }
 
-const lowerFirst = (label: string) => (/^[A-Z][a-z]/.test(label) ? label[0]!.toLowerCase() + label.slice(1) : label);
-const pct = (share: number) => `${Math.round(share * 100)}%`;
-
-function summarize(m: MetricDef, total: MetricRow, parts: ExplainAnswer['parts'], drivers: Driver[], filters: Record<string, string>): string {
-  const cur = num(total.value);
-  const prev = num(total.compare_value);
-  const scope = Object.values(filters).length ? ` at ${Object.values(filters).join(', ')}` : '';
-  if (cur === null || prev === null) return `${m.label}${scope}: not enough data in one of the two periods to explain a change.`;
-  const dir = cur > prev ? 'rose' : cur < prev ? 'fell' : 'was flat';
-  const out = [`${m.label}${scope} ${dir}: ${formatValue(prev, m.format)} to ${formatValue(cur, m.format)} (${formatChange(cur, prev, m.format)}).`];
-  if (parts) {
-    const { numerator: n, denominator: d } = parts;
-    out.push(`${n.label} ${formatChange(n.value, n.compare_value, n.format)}; ${d.label} ${formatChange(d.value, d.compare_value, d.format)}.`);
-  }
-  const top = drivers[0];
-  if (top && top.share !== null && Math.abs(cur - prev) > 0) {
-    let line = `Largest driver: ${top.dimension} = ${top.segment}, ${pct(top.share)} of the change`;
-    if (top.rate_effect !== undefined && top.mix_effect !== undefined && top.contribution !== 0) {
-      const rateShare = top.rate_effect / top.contribution;
-      line += rateShare >= 0.6 ? ' (its own rate moved)' : rateShare <= 0.4 ? ' (its share of the mix moved)' : ' (both its rate and its share moved)';
-    }
-    out.push(`${line}.`);
-    // Skip a parent or child of the top driver (SPF 40 Fluid and Sunscreen carry the same change).
-    const second = drivers.find(
-      (x) => x.dimension !== top.dimension && x.share !== null && x.share >= 0.5 && x.weight <= 0.5 && Math.abs(x.contribution - top.contribution) > Math.abs(top.contribution) * 0.01,
-    );
-    if (second) out.push(`Also: ${second.dimension} = ${second.segment} (${pct(second.share!)}).`);
-  }
-  const f = parts?.focus.driver;
-  if (parts && f && f.share !== null && f.share >= 0.5) {
-    out.push(`Most of the ${lowerFirst(parts[parts.focus.part].label)} move is ${f.dimension} = ${f.segment} (${pct(f.share)}).`);
-  }
-  return out.join(' ');
-}
+export type { Driver, ExplainAnswer } from './explain.js';

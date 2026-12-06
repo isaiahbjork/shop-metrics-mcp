@@ -1,5 +1,8 @@
 import type { Format } from './definitions.js';
 
+/** A finite number, or null for anything else (SQL NULL, NaN). */
+export const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
 const n0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const n2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -66,3 +69,8 @@ export function closest(input: string, options: string[], max = 3): string[] {
     .slice(0, max)
     .map((x) => x.o);
 }
+
+/** "Net sales" -> "net sales", but "Platform ROAS" -> "platform ROAS" and "ROAS" stays. */
+export const lowerFirst = (label: string) => (/^[A-Z][a-z]/.test(label) ? label[0]!.toLowerCase() + label.slice(1) : label);
+
+export const pct = (share: number) => `${Math.round(share * 100)}%`;

@@ -12,7 +12,7 @@
  *   SELECT store, value (current), compare_value FROM combined ...
  */
 import type { Params } from '../warehouse/db.js';
-import { references, type Definitions, type MetricDef } from './definitions.js';
+import { references, sourceOf, type Definitions, type MetricDef } from './definitions.js';
 import { addDays } from '../dates.js';
 import type { Period } from './periods.js';
 
@@ -59,9 +59,9 @@ export function compile(defs: Definitions, req: CompileRequest): Compiled {
 
   // One CTE per source, computing every leaf metric that lives on it in a single scan.
   const bySource = new Map<string, MetricDef[]>();
-  for (const leaf of metric.leaves.map((l) => defs.metrics[l]!)) {
-    const src = (leaf as { source: string }).source;
-    bySource.set(src, [...(bySource.get(src) ?? []), leaf]);
+  for (const leaf of metric.leaves) {
+    const src = sourceOf(defs, leaf).name;
+    bySource.set(src, [...(bySource.get(src) ?? []), defs.metrics[leaf]!]);
   }
 
   const ctes: string[] = [];

@@ -5,7 +5,7 @@
  */
 import type { Driver, ExplainAnswer, MetricInfo, Mover, Window } from '../metrics/engine.js';
 import type { MetricsEngine } from '../metrics/engine.js';
-import { formatChange, formatPct, formatValue } from '../metrics/format.js';
+import { formatChange, formatPct, formatValue, lowerFirst } from '../metrics/format.js';
 import type { Params } from '../warehouse/db.js';
 
 export interface Fact {
@@ -64,8 +64,6 @@ export interface WeeklyReport {
   appendix: { label: string; sql: string; params: Params }[];
 }
 
-/** "Net sales" -> "net sales", but "ROAS ..." keeps its capitals. */
-export const lowerFirst = (label: string) => (/^[A-Z][a-z]/.test(label) ? label[0]!.toLowerCase() + label.slice(1) : label);
 /** A driver worth naming carries at least half of the move. */
 const meaningful = (d: Driver | null | undefined) => (d && d.share !== null && d.share >= 0.5 ? d : null);
 

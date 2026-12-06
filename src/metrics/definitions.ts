@@ -80,6 +80,13 @@ export interface Definitions {
 
 export class DefinitionError extends Error {}
 
+/** The source a sum or snapshot metric reads from. */
+export function sourceOf(defs: Definitions, leaf: string): SourceDef {
+  const m = defs.metrics[leaf];
+  if (!m || (m.kind !== 'sum' && m.kind !== 'snapshot')) throw new Error(`'${leaf}' is not a sum or snapshot metric`);
+  return defs.sources[m.source]!;
+}
+
 export const references = (expr: string) => [...expr.matchAll(/\{([a-z][a-z0-9_]*)\}/g)].map((m) => m[1]!);
 
 export function loadDefinitions(path: string): Definitions {
