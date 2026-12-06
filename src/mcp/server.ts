@@ -71,7 +71,7 @@ export function createServer(engine: MetricsEngine, opts: ServerOptions): McpSer
       annotations: READ_ONLY,
     },
     call('list_metrics', async () => {
-      const l = engine.listMetrics();
+      const l = await engine.listMetrics();
       return { text: presentList(l), data: l, sql: [] };
     }),
   );

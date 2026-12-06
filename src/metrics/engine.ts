@@ -106,32 +106,59 @@ const toWindow = (p: Period): Window => ({ label: p.label, start: p.start, end: 
 /** Six decimals: exact for money, plenty for rates, and no 0.30000000000000004 in answers. */
 const round = (x: number) => Math.round(x * 1e6) / 1e6;
 
+type Coverage = Record<string, { from: string; to: string }>;
+
+/** What the engine derives from the data itself: the latest date ("today" for relative periods) and each source's range. */
+async function readState(defs: Definitions, db: Warehouse, pinnedAsOf?: string): Promise<{ generation: number; asOf: string; coverage: Coverage }> {
+  const coverage: Coverage = {};
+  for (const src of Object.values(defs.sources)) {
+    if (src.snapshot) continue;
+    const [r] = await db.query(
+      `SELECT min(${src.time})::VARCHAR AS f, max(${src.time})::VARCHAR AS t FROM ${src.from}${src.where ? ` WHERE ${src.where}` : ''}`,
+    );
+    if (r?.f && r.t) coverage[src.name] = { from: String(r.f), to: String(r.t) };
+  }
+  const asOf = pinnedAsOf ?? Object.values(coverage).map((c) => c.to).sort().at(-1);
+  if (!asOf) throw new Error(`The warehouse at ${db.path} has no rows yet. Run a sync, or \`node dist/cli.js build --sample\`.`);
+  return { generation: db.generation, asOf, coverage };
+}
+
 export class MetricsEngine {
   private constructor(
     readonly defs: Definitions,
     private readonly db: Warehouse,
-    readonly asOf: string,
-    readonly coverage: Record<string, { from: string; to: string }>,
+    private readonly pinnedAsOf: string | undefined,
+    private state: { generation: number; asOf: string; coverage: Coverage },
   ) {}
 
   static async open(opts: { warehouse: string; metrics: string; asOf?: string }): Promise<MetricsEngine> {
     const defs = loadDefinitions(opts.metrics);
     const db = await Warehouse.open(opts.warehouse);
-    const coverage: Record<string, { from: string; to: string }> = {};
-    for (const src of Object.values(defs.sources)) {
-      if (src.snapshot) continue;
-      const [r] = await db.query(
-        `SELECT min(${src.time})::VARCHAR AS f, max(${src.time})::VARCHAR AS t FROM ${src.from}${src.where ? ` WHERE ${src.where}` : ''}`,
-      );
-      if (r?.f && r.t) coverage[src.name] = { from: String(r.f), to: String(r.t) };
-    }
-    const latest = Object.values(coverage).map((c) => c.to).sort().at(-1);
-    const asOf = opts.asOf ?? latest;
-    if (!asOf) {
+    try {
+      return new MetricsEngine(defs, db, opts.asOf, await readState(defs, db, opts.asOf));
+    } catch (err) {
       db.close();
-      throw new Error(`The warehouse at ${opts.warehouse} has no rows yet. Run a sync, or \`node dist/cli.js build --sample\`.`);
+      throw err;
     }
-    return new MetricsEngine(defs, db, asOf, coverage);
+  }
+
+  /** The latest date in the data (or SHOP_METRICS_AS_OF): what `last_week` and `this_month` are relative to. */
+  get asOf(): string {
+    return this.state.asOf;
+  }
+
+  get coverage(): Coverage {
+    return this.state.coverage;
+  }
+
+  /**
+   * A long-running server outlives many builds. When `build` swaps in a new
+   * warehouse, move "today" and the coverage with it, so Monday's "last week"
+   * is the week that just ended. Every request starts here.
+   */
+  async refresh(): Promise<void> {
+    await this.db.reopenIfSwapped();
+    if (this.db.generation !== this.state.generation) this.state = await readState(this.defs, this.db, this.pinnedAsOf);
   }
 
   close(): void {
@@ -142,7 +169,8 @@ export class MetricsEngine {
     return { name: m.name, label: m.label, description: m.description, format: m.format, good: m.good };
   }
 
-  listMetrics() {
+  async listMetrics() {
+    await this.refresh();
     return {
       as_of: this.asOf,
       coverage: this.coverage,
@@ -186,6 +214,7 @@ export class MetricsEngine {
   }
 
   async metric(q: MetricQuery): Promise<MetricAnswer> {
+    await this.refresh();
     const m = this.requireMetric(q.name);
     checkOneOf('grain', q.grain, GRAINS);
     checkOneOf('compare_to', q.compare_to, COMPARES);
@@ -324,6 +353,7 @@ export class MetricsEngine {
   }
 
   async topMovers(q: { period?: string; compare_to?: CompareTo; by?: string | null; metrics?: string[]; limit?: number }): Promise<MoversAnswer> {
+    await this.refresh();
     checkOneOf('compare_to', q.compare_to, COMPARES.filter((c) => c !== 'none'));
     const period = this.resolve(q.period ?? 'last_week');
     const compareTo = q.compare_to ?? 'previous_period';
@@ -380,7 +410,8 @@ export class MetricsEngine {
   }
 
   /** Why a metric changed: see explain.ts. */
-  explain(q: ExplainQuery): Promise<ExplainAnswer> {
+  async explain(q: ExplainQuery): Promise<ExplainAnswer> {
+    await this.refresh();
     return explainChange(this, q);
   }
 

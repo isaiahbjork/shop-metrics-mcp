@@ -3,9 +3,14 @@
  * from hand-written SQL, not from the compiler under test.
  */
 import { DuckDBInstance } from '@duckdb/node-api';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MetricsEngine, UserError } from '../src/metrics/engine.js';
+import { buildWarehouse } from '../src/warehouse/build.js';
 import { Warehouse } from '../src/warehouse/db.js';
+import { writeStaging } from '../src/warehouse/staging.js';
 import { METRICS, sampleWarehouse } from './helpers.js';
 
 let path: string;
@@ -166,5 +171,30 @@ describe('top_movers', () => {
 describe('read-only', () => {
   it('cannot change the warehouse, even with hand-written SQL', async () => {
     await expect(ref.query('DELETE FROM orders')).rejects.toThrow(/read-only/i);
+  });
+});
+
+describe('a long-running server', () => {
+  it('moves "today" when build swaps in newer data', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'shop-metrics-swap-'));
+    const store = { store_id: 's1', name: 'Store One', platform: 'shopify', currency: 'USD', timezone: 'America/Chicago' };
+    const order = (id: string, date: string) => ({
+      order_id: id, store_id: 's1', order_number: `#${id}`, created_at: `${date} 10:00:00`, order_date: date, channel: 'online_store',
+      customer_id: `c${id}`, customer_type: 'new', discount_code: null, gross_sales: 50, discounts: 0, shipping: 0, tax: 0, cancelled: false,
+    });
+    const build = async (dates: string[]) => {
+      writeStaging(join(dir, 'live/a'), { stores: [store], orders: dates.map((d, i) => order(String(i), d)) });
+      await buildWarehouse([join(dir, 'live')], join(dir, 'w.duckdb'));
+    };
+    await build(['2026-11-10', '2026-11-15']);
+    const running = await MetricsEngine.open({ warehouse: join(dir, 'w.duckdb'), metrics: METRICS });
+    expect((await running.metric({ name: 'orders' })).period.label).toBe('2026-W46');
+
+    await build(['2026-11-10', '2026-11-15', '2026-11-18', '2026-11-22']);
+    const after = await running.metric({ name: 'orders' });
+    expect(after.period.label).toBe('2026-W47');
+    expect(after.rows[0]!.value).toBe(2);
+    expect((await running.listMetrics()).as_of).toBe('2026-11-22');
+    running.close();
   });
 });

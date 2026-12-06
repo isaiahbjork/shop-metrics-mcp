@@ -35,7 +35,7 @@ async function answer(engine: MetricsEngine, call: Call): Promise<{ text: string
     const a = call.args as never;
     switch (call.tool) {
       case 'list_metrics':
-        return { text: presentList(engine.listMetrics()), error: false };
+        return { text: presentList(await engine.listMetrics()), error: false };
       case 'metric':
         return { text: presentMetric(await engine.metric(a)), error: false };
       case 'top_movers':

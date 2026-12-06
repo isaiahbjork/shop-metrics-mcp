@@ -71,6 +71,7 @@ const meaningful = (d: Driver | null | undefined) => (d && d.share !== null && d
 
 export async function buildWeeklyReport(engine: MetricsEngine, opts: { week?: string } = {}): Promise<WeeklyReport> {
   const period = opts.week ?? 'last_week';
+  await engine.refresh();
   const resolved = engine.resolve(period);
   if (resolved.unit !== 'week' || resolved.toDate) {
     throw new UserError(`The Monday report covers one complete ISO week (e.g. 2026-W47 or last_week), not '${period}'.`);

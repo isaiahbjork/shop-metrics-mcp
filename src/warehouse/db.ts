@@ -14,11 +14,15 @@ export class QueryTimeout extends Error {}
  *
  * `build` swaps in a new file by rename; the next query notices the new inode
  * and reopens, so a long-running server picks up fresh data without a restart.
+ * `generation` counts those reopens, for callers that cache anything derived
+ * from the data (the engine's as-of date and coverage).
  */
 export class Warehouse {
   private instance!: DuckDBInstance;
   private conn!: DuckDBConnection;
   private inode = 0;
+  /** Bumped every time the file is (re)opened. */
+  generation = 0;
 
   private constructor(
     readonly path: string,
@@ -41,13 +45,19 @@ export class Warehouse {
     this.inode = statSync(this.path).ino;
     this.instance = await DuckDBInstance.create(this.path, { access_mode: 'READ_ONLY' });
     this.conn = await this.instance.connect();
+    this.generation++;
   }
 
-  async query(sql: string, params: Params = {}): Promise<ResultRow[]> {
+  /** Reopen if `build` has swapped in a new file since the last query. */
+  async reopenIfSwapped(): Promise<void> {
     if (existsSync(this.path) && statSync(this.path).ino !== this.inode) {
       this.close();
       await this.connect();
     }
+  }
+
+  async query(sql: string, params: Params = {}): Promise<ResultRow[]> {
+    await this.reopenIfSwapped();
     const timer = setTimeout(() => this.conn.interrupt(), this.timeoutMs);
     try {
       const reader = await this.conn.runAndReadAll(sql, params);

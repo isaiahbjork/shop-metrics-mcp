@@ -104,7 +104,7 @@ function rateMix(rate: number, mix: number, f: string): string {
   return `${fmt(rate)} / ${fmt(mix)}`;
 }
 
-export function presentList(l: ReturnType<MetricsEngine['listMetrics']>): string {
+export function presentList(l: Awaited<ReturnType<MetricsEngine['listMetrics']>>): string {
   const rows = l.metrics.map((m) => [m.name, m.label, m.formula ?? m.kind, m.format, m.dimensions.join(', ') || '-']);
   const cov = Object.entries(l.coverage).map(([s, c]) => `${s} ${c.from} to ${c.to}`).join('; ');
   return [

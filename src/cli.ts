@@ -196,7 +196,7 @@ export async function main(argv: string[]): Promise<void> {
       return;
     }
     case 'list':
-      return withEngine(cfg, async (e) => print(presentList(e.listMetrics())));
+      return withEngine(cfg, async (e) => print(presentList(await e.listMetrics())));
     case 'ask': {
       if (!args[0]) throw new UserError('ask needs a metric name. Try `shop-metrics list`.');
       const name = args[0];
