@@ -1,7 +1,7 @@
 /**
- * The three stores in the sample data. Catalogs, prices and unit costs match the
- * Shopify stores these brands run; demand curves, ad budgets and wholesale
- * accounts are invented and documented here.
+ * The three stores in the sample data. Catalogs, prices and unit costs come from
+ * three Shopify development stores built alongside this project; demand curves,
+ * ad budgets and wholesale accounts are generated, with their settings here.
  */
 
 export interface Product {
