@@ -1,0 +1,13 @@
+{
+  "Fault": {
+    "Error": [
+      {
+        "Message": "Error parsing query",
+        "Detail": "QueryParserError: Encountered \" <INTEGER> \"2026 \"\" at line 1, column 38.",
+        "code": "4000"
+      }
+    ],
+    "type": "ValidationFault"
+  },
+  "time": "2026-11-23T06:05:14.019-08:00"
+}

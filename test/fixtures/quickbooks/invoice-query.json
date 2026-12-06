@@ -1,0 +1,352 @@
+{
+  "QueryResponse": {
+    "Invoice": [
+      {
+        "AllowIPNPayment": false,
+        "AllowOnlinePayment": false,
+        "AllowOnlineCreditCardPayment": false,
+        "AllowOnlineACHPayment": false,
+        "domain": "QBO",
+        "sparse": false,
+        "Id": "379",
+        "SyncToken": "0",
+        "MetaData": {
+          "CreateTime": "2026-08-24T09:14:22-07:00",
+          "LastUpdatedTime": "2026-08-24T09:14:22-07:00"
+        },
+        "CustomField": [
+          {
+            "DefinitionId": "1",
+            "Name": "PO number",
+            "Type": "StringType",
+            "StringValue": "PO-1250"
+          }
+        ],
+        "DocNumber": "1250",
+        "TxnDate": "2026-08-24",
+        "CurrencyRef": {
+          "value": "USD",
+          "name": "United States Dollar"
+        },
+        "LinkedTxn": [],
+        "Line": [
+          {
+            "Id": "1",
+            "LineNum": 1,
+            "Description": "Variety pack, case of 6",
+            "Amount": 777.6,
+            "DetailType": "SalesItemLineDetail",
+            "SalesItemLineDetail": {
+              "ItemRef": {
+                "value": "31",
+                "name": "Variety pack (case)"
+              },
+              "UnitPrice": 64.8,
+              "Qty": 12,
+              "ItemAccountRef": {
+                "value": "79",
+                "name": "Sales of Product Income"
+              },
+              "TaxCodeRef": {
+                "value": "NON"
+              }
+            }
+          },
+          {
+            "Id": "2",
+            "LineNum": 2,
+            "Description": "Blood Orange Yuzu, case of 6",
+            "Amount": 271.66,
+            "DetailType": "SalesItemLineDetail",
+            "SalesItemLineDetail": {
+              "ItemRef": {
+                "value": "32",
+                "name": "Blood Orange Yuzu (case)"
+              },
+              "UnitPrice": 67.915,
+              "Qty": 4,
+              "ItemAccountRef": {
+                "value": "79",
+                "name": "Sales of Product Income"
+              },
+              "TaxCodeRef": {
+                "value": "NON"
+              }
+            }
+          },
+          {
+            "Amount": 1049.26,
+            "DetailType": "SubTotalLineDetail",
+            "SubTotalLineDetail": {}
+          }
+        ],
+        "TxnTaxDetail": {
+          "TotalTax": 0
+        },
+        "CustomerRef": {
+          "value": "58",
+          "name": "Blue Fern Market"
+        },
+        "CustomerMemo": {
+          "value": "Thank you for your business."
+        },
+        "BillAddr": {
+          "Id": "41",
+          "Line1": "18 Lexington Ave",
+          "City": "Asheville",
+          "CountrySubDivisionCode": "NC",
+          "PostalCode": "28801",
+          "Lat": "35.5950581",
+          "Long": "-82.5514869"
+        },
+        "ShipAddr": {
+          "Id": "41",
+          "Line1": "18 Lexington Ave",
+          "City": "Asheville",
+          "CountrySubDivisionCode": "NC",
+          "PostalCode": "28801",
+          "Lat": "35.5950581",
+          "Long": "-82.5514869"
+        },
+        "FreeFormAddress": true,
+        "SalesTermRef": {
+          "value": "3",
+          "name": "Net 30"
+        },
+        "DueDate": "2026-09-23",
+        "TotalAmt": 1049.26,
+        "ApplyTaxAfterDiscount": false,
+        "PrintStatus": "NotSet",
+        "EmailStatus": "EmailSent",
+        "BillEmail": {
+          "Address": "ap@example.com"
+        },
+        "Balance": 1049.26,
+        "Deposit": 0,
+        "ClassRef": {
+          "value": "5000000000000123457",
+          "name": "Tangent Tonic"
+        }
+      },
+      {
+        "AllowIPNPayment": false,
+        "AllowOnlinePayment": false,
+        "AllowOnlineCreditCardPayment": false,
+        "AllowOnlineACHPayment": false,
+        "domain": "QBO",
+        "sparse": false,
+        "Id": "380",
+        "SyncToken": "1",
+        "MetaData": {
+          "CreateTime": "2026-08-25T08:02:51-07:00",
+          "LastUpdatedTime": "2026-08-25T08:02:51-07:00"
+        },
+        "CustomField": [
+          {
+            "DefinitionId": "1",
+            "Name": "PO number",
+            "Type": "StringType",
+            "StringValue": "PO-1251"
+          }
+        ],
+        "DocNumber": "1251",
+        "TxnDate": "2026-08-25",
+        "CurrencyRef": {
+          "value": "USD",
+          "name": "United States Dollar"
+        },
+        "LinkedTxn": [
+          {
+            "TxnId": "4101",
+            "TxnType": "Payment"
+          }
+        ],
+        "Line": [
+          {
+            "Id": "1",
+            "LineNum": 1,
+            "Description": "Hearthside House Blend, 5 lb",
+            "Amount": 512.4,
+            "DetailType": "SalesItemLineDetail",
+            "SalesItemLineDetail": {
+              "ItemRef": {
+                "value": "12",
+                "name": "House Blend 5 lb"
+              },
+              "UnitPrice": 85.4,
+              "Qty": 6,
+              "ItemAccountRef": {
+                "value": "79",
+                "name": "Sales of Product Income"
+              },
+              "TaxCodeRef": {
+                "value": "NON"
+              }
+            }
+          },
+          {
+            "Amount": 512.4,
+            "DetailType": "SubTotalLineDetail",
+            "SubTotalLineDetail": {}
+          }
+        ],
+        "TxnTaxDetail": {
+          "TotalTax": 0
+        },
+        "CustomerRef": {
+          "value": "44",
+          "name": "Juniper & Rye Cafe"
+        },
+        "CustomerMemo": {
+          "value": "Thank you for your business."
+        },
+        "BillAddr": {
+          "Id": "41",
+          "Line1": "18 Lexington Ave",
+          "City": "Asheville",
+          "CountrySubDivisionCode": "NC",
+          "PostalCode": "28801",
+          "Lat": "35.5950581",
+          "Long": "-82.5514869"
+        },
+        "ShipAddr": {
+          "Id": "41",
+          "Line1": "18 Lexington Ave",
+          "City": "Asheville",
+          "CountrySubDivisionCode": "NC",
+          "PostalCode": "28801",
+          "Lat": "35.5950581",
+          "Long": "-82.5514869"
+        },
+        "FreeFormAddress": true,
+        "SalesTermRef": {
+          "value": "3",
+          "name": "Net 30"
+        },
+        "DueDate": "2026-09-24",
+        "TotalAmt": 512.4,
+        "ApplyTaxAfterDiscount": false,
+        "PrintStatus": "NotSet",
+        "EmailStatus": "EmailSent",
+        "BillEmail": {
+          "Address": "ap@example.com"
+        },
+        "Balance": 0,
+        "Deposit": 0,
+        "ClassRef": {
+          "value": "5000000000000123456",
+          "name": "Hearthwood"
+        }
+      },
+      {
+        "AllowIPNPayment": false,
+        "AllowOnlinePayment": false,
+        "AllowOnlineCreditCardPayment": false,
+        "AllowOnlineACHPayment": false,
+        "domain": "QBO",
+        "sparse": false,
+        "Id": "381",
+        "SyncToken": "1",
+        "MetaData": {
+          "CreateTime": "2026-08-26T10:44:09-07:00",
+          "LastUpdatedTime": "2026-08-26T10:44:09-07:00"
+        },
+        "CustomField": [
+          {
+            "DefinitionId": "1",
+            "Name": "PO number",
+            "Type": "StringType",
+            "StringValue": "PO-1252"
+          }
+        ],
+        "DocNumber": "1252",
+        "TxnDate": "2026-08-26",
+        "CurrencyRef": {
+          "value": "USD",
+          "name": "United States Dollar"
+        },
+        "LinkedTxn": [
+          {
+            "TxnId": "4102",
+            "TxnType": "Payment"
+          }
+        ],
+        "Line": [
+          {
+            "Id": "1",
+            "LineNum": 1,
+            "Description": "Ceramide Serum, retail pack of 20",
+            "Amount": 880.0,
+            "DetailType": "SalesItemLineDetail",
+            "SalesItemLineDetail": {
+              "ItemRef": {
+                "value": "21",
+                "name": "Ceramide Serum (20)"
+              },
+              "UnitPrice": 880.0,
+              "Qty": 1,
+              "ItemAccountRef": {
+                "value": "79",
+                "name": "Sales of Product Income"
+              },
+              "TaxCodeRef": {
+                "value": "NON"
+              }
+            }
+          },
+          {
+            "Amount": 880.0,
+            "DetailType": "SubTotalLineDetail",
+            "SubTotalLineDetail": {}
+          }
+        ],
+        "TxnTaxDetail": {
+          "TotalTax": 0
+        },
+        "CustomerRef": {
+          "value": "61",
+          "name": "Saltwater Spa"
+        },
+        "CustomerMemo": {
+          "value": "Thank you for your business."
+        },
+        "BillAddr": {
+          "Id": "41",
+          "Line1": "18 Lexington Ave",
+          "City": "Asheville",
+          "CountrySubDivisionCode": "NC",
+          "PostalCode": "28801",
+          "Lat": "35.5950581",
+          "Long": "-82.5514869"
+        },
+        "ShipAddr": {
+          "Id": "41",
+          "Line1": "18 Lexington Ave",
+          "City": "Asheville",
+          "CountrySubDivisionCode": "NC",
+          "PostalCode": "28801",
+          "Lat": "35.5950581",
+          "Long": "-82.5514869"
+        },
+        "FreeFormAddress": true,
+        "SalesTermRef": {
+          "value": "3",
+          "name": "Net 30"
+        },
+        "DueDate": "2026-09-25",
+        "TotalAmt": 880.0,
+        "ApplyTaxAfterDiscount": false,
+        "PrintStatus": "NotSet",
+        "EmailStatus": "EmailSent",
+        "BillEmail": {
+          "Address": "ap@example.com"
+        },
+        "Balance": 352.0,
+        "Deposit": 0
+      }
+    ],
+    "startPosition": 1,
+    "maxResults": 3
+  },
+  "time": "2026-11-23T06:05:12.881-08:00"
+}
