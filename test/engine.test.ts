@@ -99,6 +99,11 @@ describe('mistakes get useful errors', () => {
     expect(err.message).toContain('Metrics that can be split by product: gross_sales');
   });
 
+  it('checks grain and compare_to itself, for callers that skip the MCP schema', async () => {
+    await expect(engine.metric({ name: 'net_sales', grain: 'fortnight' as never })).rejects.toThrow("grain must be one of day, week, month; got 'fortnight'");
+    await expect(engine.metric({ name: 'net_sales', compare_to: 'yoy' as never })).rejects.toThrow(UserError);
+  });
+
   it('treats an unknown filter value as a mistake, not as zero sales', async () => {
     await expect(engine.metric({ name: 'net_sales', filters: { store: 'Hearthwood' } })).rejects.toThrow(
       "No store called 'Hearthwood'. Did you mean 'Hearthwood Coffee'?",

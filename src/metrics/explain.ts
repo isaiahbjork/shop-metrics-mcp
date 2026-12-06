@@ -7,7 +7,7 @@
 import type { Params } from '../warehouse/db.js';
 import type { MetricDef } from './definitions.js';
 import { decomposeRatio, decomposeSum, type Contribution } from './decompose.js';
-import type { MetricInfo, MetricRow, MetricsEngine, Window } from './engine.js';
+import { UserError, type MetricInfo, type MetricRow, type MetricsEngine, type Window } from './engine.js';
 import { formatChange, formatValue, lowerFirst, num, pct } from './format.js';
 import type { CompareTo } from './periods.js';
 
@@ -41,6 +41,9 @@ export interface ExplainAnswer {
 
 export async function explainChange(engine: MetricsEngine, q: ExplainQuery): Promise<ExplainAnswer> {
   const m = engine.requireMetric(q.name);
+  if (q.compare_to !== undefined && !['previous_period', 'same_period_last_year'].includes(q.compare_to)) {
+    throw new UserError(`compare_to must be previous_period or same_period_last_year; got '${q.compare_to}'.`);
+  }
   const filters = q.filters ?? {};
   const base = { period: q.period ?? 'last_week', compare_to: q.compare_to ?? ('previous_period' as const), filters };
   const totalAnswer = await engine.metric({ ...base, name: m.name });

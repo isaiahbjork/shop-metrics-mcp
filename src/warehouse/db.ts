@@ -34,8 +34,8 @@ export class Warehouse {
   private async connect(): Promise<void> {
     if (!existsSync(this.path)) {
       throw new Error(
-        `No warehouse at ${this.path}. Build one first: \`npx shop-metrics build --sample\` (sample data) ` +
-          'or `npx shop-metrics build` (synced data).',
+        `No warehouse at ${this.path}. Build one first: \`node dist/cli.js build --sample\` (sample data) ` +
+          'or `node dist/cli.js build` (synced data).',
       );
     }
     this.inode = statSync(this.path).ino;

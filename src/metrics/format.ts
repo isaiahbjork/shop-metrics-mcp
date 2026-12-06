@@ -12,7 +12,7 @@ export function formatValue(v: number | null | undefined, format: Format): strin
   const a = Math.abs(v);
   switch (format) {
     case 'currency':
-      return `${sign}$${a >= 1000 ? n0.format(a) : n2.format(a)}`;
+      return `${sign}$${a >= 100 ? n0.format(a) : n2.format(a)}`;
     case 'count':
       return `${sign}${n0.format(a)}`;
     case 'percent':
@@ -39,9 +39,11 @@ export function formatChange(cur: number | null, prev: number | null, format: Fo
 
 export function markdownTable(header: string[], rows: string[][]): string {
   const esc = (s: string) => s.replaceAll('|', '\\|');
+  const numeric = (c: string) => /^[-+$\d]/.test(c);
+  const right = header.map((_, i) => i > 0 && rows.length > 0 && rows.every((r) => numeric(r[i] ?? '')));
   return [
     `| ${header.map(esc).join(' | ')} |`,
-    `|${header.map((_, i) => (i === 0 ? ' --- ' : ' ---: ')).join('|')}|`,
+    `|${header.map((_, i) => (right[i] ? ' ---: ' : ' --- ')).join('|')}|`,
     ...rows.map((r) => `| ${r.map(esc).join(' | ')} |`),
   ].join('\n');
 }

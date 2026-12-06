@@ -51,6 +51,7 @@ export function compile(defs: Definitions, req: CompileRequest): Compiled {
   const isSnapshot = metric.leaves.some((l) => defs.metrics[l]!.kind === 'snapshot');
   if (isSnapshot && req.grain) throw new Error(`compile: ${metric.name} is a balance; it has no time grain`);
   if (req.grain && req.compare) throw new Error('compile: a time series has no comparison period');
+  if (req.grain && !['day', 'week', 'month'].includes(req.grain)) throw new Error(`compile: unknown grain '${req.grain}'`);
 
   const params: Params = {};
   const keys = [...(req.grain ? [req.grain] : []), ...req.by];

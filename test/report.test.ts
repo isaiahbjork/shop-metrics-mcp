@@ -31,6 +31,17 @@ describe('weekly report', () => {
     expect(report.flags.every((f) => f.series.length === 9)).toBe(true);
   });
 
+  it("doesn't call it good news when the same cause cost margin, and leads with bad news", () => {
+    const hw = report.flags.filter((f) => f.store === 'Hearthwood Coffee');
+    expect(hw.find((f) => f.metric.name === 'orders')).toMatchObject({ verdict: 'neutral', linkedTo: ['gross margin'] });
+    expect(hw.find((f) => f.metric.name === 'gross_margin')!.verdict).toBe('bad');
+    expect(report.summary.points.map((p) => p.text.split(':')[0])).toEqual(['Dew Theory', 'Hearthwood Coffee', 'Tangent Tonic', 'Receivables']);
+    expect(report.summary.points[1]!.text).toBe(
+      'Hearthwood Coffee: discount code FRIENDS40 drove new customers 178 (usually 63), orders 400 (usually 259) and net sales $11,464 ' +
+        '(usually $8,617), but took gross margin to 56.4% (usually 59.2%).',
+    );
+  });
+
   it('reports receivables aging, with the account that stopped paying', () => {
     expect(report.receivables?.late[0]).toMatchObject({ customer: 'Blue Fern Market', oldest: '61-90 days' });
     expect(report.receivables!.buckets.reduce((s, b) => s + b.value, 0)).toBeCloseTo(report.receivables!.total, 2);

@@ -4,7 +4,7 @@
  * template, or by Claude) can be checked claim by claim.
  */
 import type { Driver, ExplainAnswer, MetricInfo, Mover, Window } from '../metrics/engine.js';
-import type { MetricsEngine } from '../metrics/engine.js';
+import { UserError, type MetricsEngine } from '../metrics/engine.js';
 import { formatChange, formatPct, formatValue, lowerFirst } from '../metrics/format.js';
 import type { Params } from '../warehouse/db.js';
 
@@ -23,6 +23,8 @@ export interface Flag {
   /** Move from the median, already formatted: "+55.0%" or "+11.1 pts". */
   vsMedian: string;
   verdict: Mover['verdict'];
+  /** Bad moves in the same store with the same cause (set when a "good" move is downgraded to neutral). */
+  linkedTo: string[];
   /** Baseline weeks then this week, for the sparkline. */
   series: (number | null)[];
   why: { summary: string; driver: Driver | null; partDriver: Driver | null; partLabel: string | null };
@@ -71,7 +73,7 @@ export async function buildWeeklyReport(engine: MetricsEngine, opts: { week?: st
   const period = opts.week ?? 'last_week';
   const resolved = engine.resolve(period);
   if (resolved.unit !== 'week' || resolved.toDate) {
-    throw new Error(`The Monday report covers one complete ISO week (e.g. 2026-W47 or last_week), not '${period}'.`);
+    throw new UserError(`The Monday report covers one complete ISO week (e.g. 2026-W47 or last_week), not '${period}'.`);
   }
   const cfg = engine.defs.report;
   const facts: Fact[] = [];
@@ -124,33 +126,48 @@ export async function buildWeeklyReport(engine: MetricsEngine, opts: { week?: st
   for (const m of movers.movers.filter((x) => x.unusual && x.baseline && x.value !== null)) {
     const f = m.metric.format;
     const b = m.baseline!;
-    const vsMedian = f === 'percent' ? formatChange(m.value, b.median, 'percent') : formatPct(b.change);
     const x: ExplainAnswer = await engine.explain({ name: m.metric.name, period, filters: { store: m.segment } });
     appendix.push({ label: `${m.metric.label}, ${m.segment}`, sql: x.sql[0]!, params: x.params });
-    const driver = meaningful(x.drivers[0]);
     const focus = x.parts?.focus;
-    const partDriver = meaningful(focus?.driver);
-    const partLabel = focus ? x.parts![focus.part].label : null;
-    const name = (d: Driver) => `${d.dimension.replaceAll('_', ' ')} ${d.segment}`;
-    const driverText = driver ? ` Largest driver: ${name(driver)} (${Math.round(driver.share! * 100)}% of the change from ${movers.compare?.label}).` : '';
-    const partText = partDriver && partLabel ? ` ${partLabel} moved mostly through ${name(partDriver)} (${Math.round(partDriver.share! * 100)}%).` : '';
-    const id = fact(
-      `${m.segment}, ${lowerFirst(m.metric.label)}: ${formatValue(m.value, f)} in ${movers.period.label} against a median of ` +
-        `${formatValue(b.median, f)} over the previous ${b.n} weeks (${vsMedian}; robust z ${b.z.toFixed(1)}; ` +
-        `${m.verdict === 'neutral' ? 'neither good nor bad by itself' : `${m.verdict} news`}).${driverText}${partText}`,
-    );
     flags.push({
-      fact: id,
+      fact: '',
       store: m.segment,
       metric: m.metric,
       value: m.value!,
       median: b.median,
       z: b.z,
-      vsMedian,
+      vsMedian: f === 'percent' ? formatChange(m.value, b.median, 'percent') : formatPct(b.change),
       verdict: m.verdict,
+      linkedTo: [],
       series: [...m.history, m.value],
-      why: { summary: x.summary, driver, partDriver, partLabel },
+      why: { summary: x.summary, driver: meaningful(x.drivers[0]), partDriver: meaningful(focus?.driver), partLabel: focus ? x.parts![focus.part].label : null },
     });
+  }
+
+  // Good news with the same cause as bad news in the same store isn't good news: a leaked
+  // discount code brings orders and costs margin. Those moves are shown as "check", not green.
+  for (const f of flags) {
+    if (f.verdict !== 'good') continue;
+    const bad = flags.filter((g) => g.store === f.store && g.verdict === 'bad' && sharedCause([f, g]));
+    if (bad.length) {
+      f.verdict = 'neutral';
+      f.linkedTo = bad.map((g) => lowerFirst(g.metric.label));
+    }
+  }
+
+  for (const fl of flags) {
+    const f = fl.metric.format;
+    const name = (d: Driver) => `${d.dimension.replaceAll('_', ' ')} ${d.segment}`;
+    const { driver, partDriver, partLabel } = fl.why;
+    const driverText = driver ? ` Largest driver: ${name(driver)} (${Math.round(driver.share! * 100)}% of the change from ${movers.compare?.label}).` : '';
+    const partText = partDriver && partLabel ? ` ${partLabel} moved mostly through ${name(partDriver)} (${Math.round(partDriver.share! * 100)}%).` : '';
+    const verdict = fl.linkedTo.length
+      ? `good by itself, but the same cause moved ${fl.linkedTo.join(' and ')} the wrong way`
+      : fl.verdict === 'neutral' ? 'neither good nor bad by itself' : `${fl.verdict} news`;
+    fl.fact = fact(
+      `${fl.store}, ${lowerFirst(fl.metric.label)}: ${formatValue(fl.value, f)} in ${movers.period.label} against a median of ` +
+        `${formatValue(fl.median, f)} over the previous ${fl.series.length - 1} weeks (${fl.vsMedian}; robust z ${fl.z.toFixed(1)}; ${verdict}).${driverText}${partText}`,
+    );
   }
 
   const receivables = await buildReceivables(engine, period, fact, appendix);
@@ -209,16 +226,47 @@ async function buildReceivables(
   return { asOf: aging.period.end, total, overdue: overdueTotal, buckets, late, fact: id };
 }
 
-/** The summary when no model is involved: one line per store with flags, built from the facts. */
+/** The segments that explain a flag: its own largest driver and, for ratios, its part's driver. */
+const causes = (f: Flag) => [f.why.driver, f.why.partDriver].filter((d): d is Driver => d !== null).map((d) => `${d.dimension}\u0000${d.segment}`);
+
+/** A cause every one of these flags shares, if there is one. */
+function sharedCause(list: Flag[]): Driver | null {
+  const [first, ...rest] = list;
+  for (const key of causes(first!)) {
+    if (rest.every((f) => causes(f).includes(key))) {
+      return [first!.why.driver, first!.why.partDriver].find((d) => d && `${d.dimension}\u0000${d.segment}` === key)!;
+    }
+  }
+  return null;
+}
+
+/**
+ * The summary when no model is involved: one line per store, stores with bad news
+ * first, and one cause named when the facts give one.
+ */
 export function templateSummary(flags: Flag[], ar: Receivables | null, week: Window, storeCount: number): Summary {
   const byStore = new Map<string, Flag[]>();
   for (const f of flags) byStore.set(f.store, [...(byStore.get(f.store) ?? []), f]);
+  const worst = (list: Flag[]) => Math.max(0, ...list.filter((f) => f.verdict === 'bad').map((f) => Math.abs(f.z)));
+  const stores = [...byStore.entries()].sort((a, b) => worst(b[1]) - worst(a[1]));
+
   const points: Summary['points'] = [];
-  for (const [store, list] of byStore) {
-    const parts = list.map((f) => `${lowerFirst(f.metric.label)} ${formatValue(f.value, f.metric.format)} (usually ${formatValue(f.median, f.metric.format)})`);
-    const d = list.map((f) => f.why.driver ?? f.why.partDriver).find(Boolean);
-    const driver = d ? ` Driver: ${d.dimension.replaceAll('_', ' ')} ${d.segment}.` : '';
-    points.push({ text: `${store}: ${parts.join(', ')}.${driver}`, facts: list.map((f) => f.fact) });
+  for (const [store, list] of stores) {
+    const v = (f: Flag, to = false) => `${lowerFirst(f.metric.label)} ${to ? 'to ' : ''}${formatValue(f.value, f.metric.format)} (usually ${formatValue(f.median, f.metric.format)})`;
+    const bad = list.filter((f) => f.verdict === 'bad');
+    const rest = list.filter((f) => f.verdict !== 'bad');
+    const cause = sharedCause(list);
+    let text: string;
+    if (cause) {
+      const who = `${cause.dimension.replaceAll('_', ' ')} ${cause.segment}`;
+      const drove = rest.length ? `drove ${joinList(rest.map((f) => v(f)))}` : '';
+      const took = bad.length ? `took ${joinList(bad.map((f) => v(f, true)))}` : '';
+      text = `${store}: ${who} ${[drove, took].filter(Boolean).join(', but ')}.`;
+    } else {
+      const d = list.map((f) => f.why.driver ?? f.why.partDriver).find(Boolean);
+      text = `${store}: ${joinList([...bad, ...rest].map((f) => v(f)))}.${d ? ` Largest driver: ${d.dimension.replaceAll('_', ' ')} ${d.segment}.` : ''}`;
+    }
+    points.push({ text, facts: [...bad, ...rest].map((f) => f.fact) });
   }
   if (ar?.late.length) {
     const l = ar.late[0]!;
@@ -229,3 +277,5 @@ export function templateSummary(flags: Flag[], ar: Receivables | null, week: Win
     : `A quiet week: nothing unusual across ${storeCount} stores in ${week.label}`;
   return { headline, points };
 }
+
+const joinList = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);

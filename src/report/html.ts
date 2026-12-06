@@ -65,7 +65,7 @@ export function renderReportHtml(r: WeeklyReport, narrative: NarrativeResult): s
   const byClaude = narrative.source === 'recording';
   const summaryNote = byClaude
     ? `Written by Claude (${esc(narrative.recording.model)}) from the facts at the bottom of this report. Every number was checked against the facts it cites.`
-    : `Built from the facts by a template. ${esc(narrative.reason)}`;
+    : 'Summary built from the facts below.';
 
   const flagRows = r.flags
     .map((f) => {
@@ -82,7 +82,7 @@ export function renderReportHtml(r: WeeklyReport, narrative: NarrativeResult): s
   <div style="font:13px ${FONT};color:${C.muted}">${esc(f.store)}${factChip(f.fact)}</div>
   <div style="font:600 16px/1.35 ${FONT};color:${C.ink};margin-top:2px">${esc(f.metric.label)} ${formatValue(f.value, f.metric.format)}
     <span style="font:500 12px ${FONT};color:${fg};background:${bg};border-radius:4px;padding:2px 6px;margin-left:6px;vertical-align:2px">${esc(f.vsMedian)} vs usual</span></div>
-  <div style="font:13px/1.5 ${FONT};color:${C.body};margin-top:4px">Usually ${formatValue(f.median, f.metric.format)} (median of the previous ${f.series.length - 1} weeks). ${driver}</div>
+  <div style="font:13px/1.5 ${FONT};color:${C.body};margin-top:4px">Usually ${formatValue(f.median, f.metric.format)} (median of the previous ${f.series.length - 1} weeks). ${driver}${f.linkedTo.length ? ` Not good news on its own: the same cause moved ${esc(f.linkedTo.join(' and '))} the wrong way.` : ''}</div>
 </td>
 <td style="vertical-align:middle;width:140px;padding-left:12px" align="right">${sparkline(f.series, f.median, fg)}</td>
 </tr></table></td></tr>`;

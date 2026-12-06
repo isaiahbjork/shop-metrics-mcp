@@ -89,6 +89,16 @@ export interface MoversAnswer {
   notes: string[];
 }
 
+const GRAINS = ['day', 'week', 'month'] as const;
+const COMPARES = ['previous_period', 'same_period_last_year', 'none'] as const;
+
+/** The engine is the trust boundary for every caller (MCP, CLI, library), not just the MCP schema. */
+function checkOneOf(field: string, value: unknown, allowed: readonly string[]): void {
+  if (value !== undefined && value !== null && !allowed.includes(value as string)) {
+    throw new UserError(`${field} must be one of ${allowed.join(', ')}; got '${String(value)}'.`);
+  }
+}
+
 const alignedTo = (grain: Grain, p: Period) =>
   grain === 'day' ||
   (grain === 'week' ? isoWeekday(p.start) === 1 && isoWeekday(p.end) === 1 : p.start.endsWith('-01') && p.end.endsWith('-01'));
@@ -119,7 +129,7 @@ export class MetricsEngine {
     const asOf = opts.asOf ?? latest;
     if (!asOf) {
       db.close();
-      throw new Error(`The warehouse at ${opts.warehouse} has no rows yet. Run a sync or \`shop-metrics build --sample\`.`);
+      throw new Error(`The warehouse at ${opts.warehouse} has no rows yet. Run a sync, or \`node dist/cli.js build --sample\`.`);
     }
     return new MetricsEngine(defs, db, asOf, coverage);
   }
@@ -177,6 +187,8 @@ export class MetricsEngine {
 
   async metric(q: MetricQuery): Promise<MetricAnswer> {
     const m = this.requireMetric(q.name);
+    checkOneOf('grain', q.grain, GRAINS);
+    checkOneOf('compare_to', q.compare_to, COMPARES);
     const by = q.by ?? [];
     const filters = q.filters ?? {};
     if (by.length > 2) throw new UserError('Split by at most two dimensions at a time.');
@@ -312,6 +324,7 @@ export class MetricsEngine {
   }
 
   async topMovers(q: { period?: string; compare_to?: CompareTo; by?: string | null; metrics?: string[]; limit?: number }): Promise<MoversAnswer> {
+    checkOneOf('compare_to', q.compare_to, COMPARES.filter((c) => c !== 'none'));
     const period = this.resolve(q.period ?? 'last_week');
     const compareTo = q.compare_to ?? 'previous_period';
     const names = q.metrics?.length ? q.metrics : this.defs.report.metrics;
