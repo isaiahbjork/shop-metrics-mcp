@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "shop-metrics": {
+      "command": "node",
+      "args": ["/ABSOLUTE/PATH/TO/shop-metrics-mcp/dist/cli.js", "serve"]
+    }
+  }
+}

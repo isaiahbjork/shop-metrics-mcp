@@ -1,10 +1,25 @@
 {
   "name": "shop-metrics-mcp",
   "version": "0.1.0",
+  "description": "Ask Claude about your store's numbers through a read-only metrics layer that shows its SQL. Shopify, QuickBooks Online and ad CSVs in DuckDB, an MCP server, and a Monday report with anomaly flags.",
+  "license": "MIT",
   "private": true,
   "type": "module",
+  "bin": {
+    "shop-metrics": "dist/cli.js"
+  },
   "engines": {
     "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "warehouse": "tsx src/cli.ts build --sample",
+    "sample": "tsx src/cli.ts sample",
+    "report": "tsx src/cli.ts report",
+    "serve": "tsx src/cli.ts serve",
+    "shop-metrics": "tsx src/cli.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.17.0",

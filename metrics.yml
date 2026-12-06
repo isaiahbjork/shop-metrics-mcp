@@ -178,7 +178,7 @@ metrics:
 
   refund_rate:
     label: Refund rate
-    description: Returns as a share of gross sales in the same period.
+    description: Returns as a share of gross sales in the same period. Returns count on the refund date, so one product's rate can pass 100% when refunds of earlier orders land in a slow week.
     kind: ratio
     numerator: returns
     denominator: gross_sales

@@ -49,6 +49,8 @@ export type MetricRow = ResultRow & {
 
 export interface MetricAnswer {
   metric: MetricInfo;
+  /** Ratios: what the numerator and denominator columns are. */
+  parts?: { numerator: MetricInfo; denominator: MetricInfo };
   period: Window;
   compare: Window | null;
   by: string[];
@@ -223,6 +225,9 @@ export class MetricsEngine {
     if (rows.length === 0 && Object.keys(filters).length) await this.checkFilterValues(m, filters);
     return {
       metric: this.info(m),
+      ...(m.kind === 'ratio'
+        ? { parts: { numerator: this.info(this.requireMetric(m.numerator)), denominator: this.info(this.requireMetric(m.denominator)) } }
+        : {}),
       period: toWindow(period),
       compare: compare ? toWindow(compare) : null,
       by,

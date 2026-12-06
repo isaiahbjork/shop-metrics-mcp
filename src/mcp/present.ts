@@ -1,0 +1,114 @@
+/**
+ * Answers as Markdown: what Claude reads in a tool result, and what `shop-metrics
+ * ask` prints. Numbers first, then the SQL that produced them.
+ */
+import type { ExplainAnswer, MetricAnswer, MetricsEngine, MoversAnswer } from '../metrics/engine.js';
+import { formatChange, formatPct, formatValue, markdownTable } from '../metrics/format.js';
+import type { Params } from '../warehouse/db.js';
+
+const range = (w: { label: string; start: string; end: string }) =>
+  w.start === w.end ? w.label : w.label.includes('..') ? w.label : `${w.label} (${w.start} to ${w.end})`;
+
+export function sqlBlock(sql: string, params: Params): string {
+  const p = Object.entries(params).map(([k, v]) => `$${k} = ${typeof v === 'string' ? `'${v}'` : v}`);
+  return `SQL (DuckDB, read-only${p.length ? `; ${p.join(', ')}` : ''}):\n\`\`\`sql\n${sql}\n\`\`\``;
+}
+
+export function presentMetric(a: MetricAnswer): string {
+  const f = a.metric.format;
+  const head = [
+    `**${a.metric.label}**${a.by.length ? ` by ${a.by.join(' and ')}` : ''}`,
+    range(a.period) + (a.compare ? ` vs ${a.compare.label}` : '') + (a.grain ? `, by ${a.grain}` : ''),
+    ...(Object.keys(a.filters).length ? [Object.entries(a.filters).map(([k, v]) => `${k} = ${v}`).join(', ')] : []),
+  ].join(' · ');
+
+  const keys = [...(a.grain ? [a.grain] : []), ...a.by];
+  const parts = a.parts;
+  const header = [
+    ...(keys.length ? keys : ['']),
+    a.compare ? a.period.label : a.metric.label,
+    ...(a.compare ? [a.compare.label, 'change'] : []),
+    ...(parts ? [parts.numerator.label, parts.denominator.label] : []),
+  ];
+  const rows = a.rows.map((r) => [
+    ...(keys.length ? keys.map((k) => String(r[k])) : ['Total']),
+    formatValue(r.value, f),
+    ...(a.compare ? [formatValue(r.compare_value ?? null, f), formatChange(r.value, r.compare_value ?? null, f)] : []),
+    ...(parts ? [formatValue(r.numerator ?? null, parts.numerator.format), formatValue(r.denominator ?? null, parts.denominator.format)] : []),
+  ]);
+
+  return [
+    head,
+    a.rows.length ? markdownTable(header, rows) : '_No rows._',
+    ...(a.truncated ? ['_Showing the first 500 rows._'] : []),
+    ...a.notes.map((n) => `Note: ${n}`),
+    sqlBlock(a.sql, a.params),
+  ].join('\n\n');
+}
+
+export function presentMovers(m: MoversAnswer, engine: MetricsEngine): string {
+  const cfg = engine.defs.report;
+  const base = m.baseline.length ? `${m.baseline[0]!.label} to ${m.baseline.at(-1)!.label}` : 'previous periods';
+  const rows = m.movers.map((x) => [
+    x.unusual ? `unusual, ${x.verdict}` : '',
+    x.metric.label,
+    x.segment,
+    formatValue(x.value, x.metric.format),
+    formatValue(x.baseline?.median ?? null, x.metric.format),
+    x.baseline ? (x.metric.format === 'percent' ? formatChange(x.value, x.baseline.median, 'percent') : formatPct(x.baseline.change)) : '-',
+    x.baseline ? x.baseline.z.toFixed(1) : '-',
+    m.compare ? formatChange(x.value, x.compare_value, x.metric.format) : '-',
+  ]);
+  const top = m.sql.slice(0, 2);
+  return [
+    `**What moved** · ${range(m.period)}${m.by ? `, by ${m.by}` : ''}`,
+    `Each row is compared with its own median over ${base}. "Unusual" means |z| >= ${cfg.min_z} on a robust (median/MAD) scale and a move of at least ` +
+      `${Math.round((cfg.min_change.currency ?? 0) * 100)}% (${((cfg.min_change.percent ?? 0) * 100).toFixed(1)} pts for rates).`,
+    markdownTable(['flag', 'metric', m.by ?? 'scope', m.period.label, 'median', 'vs median', 'z', m.compare ? `vs ${m.compare.label}` : 'vs prior'], rows),
+    ...m.notes.map((n) => `Note: ${n}`),
+    `SQL: ${m.sql.length} read-only statements ran (all are in the structured result). The first metric's two:`,
+    ...top.map((s) => `\`\`\`sql\n${s}\n\`\`\``),
+  ].join('\n\n');
+}
+
+export function presentExplain(x: ExplainAnswer): string {
+  const f = x.metric.format;
+  const scope = Object.entries(x.filters).map(([k, v]) => `${k} = ${v}`).join(', ');
+  const rows = x.drivers.map((d) => [
+    d.dimension,
+    d.segment,
+    formatValue(d.value, f),
+    formatValue(d.compare_value, f),
+    f === 'percent' ? `${d.contribution >= 0 ? '+' : '-'}${Math.abs(d.contribution * 100).toFixed(2)} pts` : `${d.contribution >= 0 ? '+' : ''}${formatValue(d.contribution, f)}`,
+    d.share === null ? '-' : `${Math.round(d.share * 100)}%`,
+    d.rate_effect === undefined ? '' : rateMix(d.rate_effect, d.mix_effect!, f),
+  ]);
+  return [
+    `**Why ${x.metric.label.toLowerCase()} moved**${scope ? ` · ${scope}` : ''} · ${range(x.period)} vs ${x.compare.label}`,
+    x.summary,
+    rows.length
+      ? markdownTable(['dimension', 'segment', x.period.label, x.compare.label, 'contribution', 'share', ...(rows[0]![6] ? ['rate / mix'] : [])], rows.map((r) => (r[6] ? r : r.slice(0, 6))))
+      : '_No dimension left to split by; see the numerator and denominator above._',
+    'Contributions within one dimension add up to the total change. For ratios, "rate" is the segment\'s own rate moving and "mix" is its weight moving.',
+    ...x.notes.map((n) => `Note: ${n}`),
+    `SQL: ${x.sql.length} read-only statements ran (all are in the structured result). The total:`,
+    `\`\`\`sql\n${x.sql[0]}\n\`\`\``,
+  ].join('\n\n');
+}
+
+function rateMix(rate: number, mix: number, f: string): string {
+  const fmt = (v: number) => (f === 'percent' ? `${v >= 0 ? '+' : '-'}${Math.abs(v * 100).toFixed(2)}` : `${v >= 0 ? '+' : '-'}${Math.abs(v).toFixed(2)}`);
+  return `${fmt(rate)} / ${fmt(mix)}`;
+}
+
+export function presentList(l: ReturnType<MetricsEngine['listMetrics']>): string {
+  const rows = l.metrics.map((m) => [m.name, m.label, m.formula ?? m.kind, m.format, m.dimensions.join(', ') || '-']);
+  const cov = Object.entries(l.coverage).map(([s, c]) => `${s} ${c.from} to ${c.to}`).join('; ');
+  return [
+    `**${l.metrics.length} metrics.** Ask with \`metric(name, by, period, compare_to)\`. Latest data: ${l.as_of}.`,
+    markdownTable(['name', 'label', 'definition', 'format', 'can split by'], rows),
+    `Periods: ${l.periods}`,
+    `Data coverage: ${cov}.`,
+    'Definitions (full descriptions are in the structured result) live in metrics.yml; the model cannot write its own SQL.',
+  ].join('\n\n');
+}
