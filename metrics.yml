@@ -26,6 +26,7 @@ sources:
       product_type: l.product_type
       channel: o.channel
       customer_type: o.customer_type
+      discount_code: coalesce(o.discount_code, '(none)')
 
   orders:
     from: orders o JOIN stores s USING (store_id)
@@ -38,12 +39,16 @@ sources:
       discount_code: coalesce(o.discount_code, '(none)')
 
   returns:
-    from: refunds r JOIN stores s USING (store_id)
+    # A refund keeps the channel, customer type and code of the order it refunds.
+    from: refunds r JOIN stores s USING (store_id) LEFT JOIN orders o ON o.order_id = r.order_id
     time: r.refund_date
     dimensions:
       store: s.name
       product: coalesce(r.product, '(order level)')
       product_type: coalesce(r.product_type, '(order level)')
+      channel: o.channel
+      customer_type: o.customer_type
+      discount_code: coalesce(o.discount_code, '(none)')
       reason: coalesce(r.reason, '(none given)')
 
   ads:

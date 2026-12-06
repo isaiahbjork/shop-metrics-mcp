@@ -4,7 +4,8 @@
  * and the connectors. Output for people goes to stdout; logs go to stderr, which
  * keeps stdout clean for the MCP stdio transport.
  */
-import { join } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { loadConfig, loadDotEnv, ROOT, type Config } from './config.js';
@@ -12,6 +13,10 @@ import { MetricsEngine, UserError } from './metrics/engine.js';
 import { startHttp } from './mcp/http.js';
 import { presentExplain, presentList, presentMetric, presentMovers } from './mcp/present.js';
 import { createServer, VERSION } from './mcp/server.js';
+import { sendReport } from './report/email.js';
+import { renderReportHtml, renderReportText } from './report/html.js';
+import { recordNarrative, replayNarrative } from './report/narrative.js';
+import { buildWeeklyReport } from './report/weekly.js';
 import { generateSample } from './sample/generate.js';
 import { buildWarehouse } from './warehouse/build.js';
 import { writeStaging } from './warehouse/staging.js';
@@ -28,6 +33,12 @@ Ask (the same answers the MCP tools give)
                [--grain day|week|month] [--filter dim=value ...]
   movers [--period P] [--by store]  What moved, scored against the previous 8 periods
   explain <metric> [--period P] [--filter dim=value ...]
+
+Monday report
+  report [--week 2026-W47] [--out out] [--email a@x.com,b@y.com]
+                                   Write out/report-<week>.html (+ .json); with --email, send it over SMTP_URL
+  record [--week 2026-W47] [--model claude-opus-5-5]
+                                   One live Claude call that writes the summary to recordings/ (needs ANTHROPIC_API_KEY)
 
 MCP server
   serve                            stdio (Claude Desktop, Claude Code)
@@ -69,6 +80,10 @@ export async function main(argv: string[]): Promise<void> {
       http: { type: 'boolean' },
       port: { type: 'string', default: '3333' },
       host: { type: 'string', default: '127.0.0.1' },
+      week: { type: 'string' },
+      out: { type: 'string', default: 'out' },
+      email: { type: 'string' },
+      model: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -119,6 +134,40 @@ export async function main(argv: string[]): Promise<void> {
       const name = args[0];
       return withEngine(cfg, async (e) => print(presentExplain(await e.explain({ name, period: o.period, filters: filtersFrom(o.filter) }))));
     }
+    case 'report':
+      return withEngine(cfg, async (e) => {
+        const report = await buildWeeklyReport(e, { week: o.week });
+        const narrative = replayNarrative(report, join(ROOT, 'recordings'));
+        const out = resolve(o.out!);
+        mkdirSync(out, { recursive: true });
+        const html = renderReportHtml(report, narrative);
+        const file = join(out, `report-${report.week.label}.html`);
+        writeFileSync(file, html);
+        writeFileSync(join(out, `report-${report.week.label}.json`), JSON.stringify({ ...report, narrative }, null, 2) + '\n');
+        print(report.summary.headline);
+        print(`Wrote ${file}`);
+        print(narrative.source === 'recording' ? `Summary: recorded by ${narrative.recording.model}.` : `Summary: template. ${narrative.reason}`);
+        if (o.email) {
+          const id = await sendReport({
+            from: process.env.REPORT_FROM ?? 'reports@localhost',
+            to: o.email.split(',').map((x) => x.trim()).filter(Boolean),
+            subject: `Monday report, week of ${report.week.start}: ${narrative.summary.headline}`,
+            html,
+            text: renderReportText(report, narrative),
+          });
+          print(`Emailed (${id}).`);
+        }
+      });
+    case 'record':
+      return withEngine(cfg, async (e) => {
+        if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
+          throw new UserError('record makes one paid Claude API call: set ANTHROPIC_API_KEY in .env first. Reports work without it (template summary).');
+        }
+        const report = await buildWeeklyReport(e, { week: o.week });
+        const rec = await recordNarrative(report, join(ROOT, 'recordings'), { model: o.model });
+        print(`Recorded recordings/narrative-${rec.week}.json: ${rec.usage.input_tokens} input + ${rec.usage.output_tokens} output tokens, $${rec.cost_usd}.`);
+        print(rec.summary.headline);
+      });
     case 'serve': {
       const engine = await MetricsEngine.open({ warehouse: cfg.warehouse, metrics: cfg.metrics, asOf: cfg.asOf });
       if (o.http) {

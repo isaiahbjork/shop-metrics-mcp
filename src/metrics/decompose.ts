@@ -32,6 +32,8 @@ export interface Contribution {
   contribution: number;
   /** contribution / total change (can pass 100% when other segments moved the other way). */
   share: number | null;
+  /** The segment's size in the comparison period: its share of the total (sums) or of the denominator (ratios). */
+  weight: number;
   rate_effect?: number;
   mix_effect?: number;
 }
@@ -39,15 +41,24 @@ export interface Contribution {
 const byImpact = (a: Contribution, b: Contribution) => Math.abs(b.contribution) - Math.abs(a.contribution);
 
 export function decomposeSum(dimension: string, rows: SegmentRow[], totalChange: number): Contribution[] {
+  const size = rows.reduce((s, r) => s + Math.abs(r.compare_value ?? 0), 0);
   return rows
     .map((r) => {
       const contribution = (r.value ?? 0) - (r.compare_value ?? 0);
-      return { dimension, segment: r.segment, value: r.value, compare_value: r.compare_value, contribution, share: totalChange ? contribution / totalChange : null };
+      return {
+        dimension, segment: r.segment, value: r.value, compare_value: r.compare_value, contribution,
+        share: totalChange ? contribution / totalChange : null, weight: size ? Math.abs(r.compare_value ?? 0) / size : 0,
+      };
     })
     .sort(byImpact);
 }
 
-export function decomposeRatio(dimension: string, rows: SegmentRow[], totalChange: number, compareTotal: number): Contribution[] {
+/**
+ * Returns null when a segment's denominator is negative in either period (a
+ * product whose refunds outran its sales, say): weights stop meaning anything.
+ */
+export function decomposeRatio(dimension: string, rows: SegmentRow[], totalChange: number, compareTotal: number): Contribution[] | null {
+  if (rows.some((r) => (r.denominator ?? 0) < 0 || (r.compare_denominator ?? 0) < 0)) return null;
   const den1 = rows.reduce((s, r) => s + (r.denominator ?? 0), 0);
   const den0 = rows.reduce((s, r) => s + (r.compare_denominator ?? 0), 0);
   return rows
@@ -62,7 +73,7 @@ export function decomposeRatio(dimension: string, rows: SegmentRow[], totalChang
       const contribution = rate + mix;
       return {
         dimension, segment: r.segment, value: r.value, compare_value: r.compare_value, contribution,
-        share: totalChange ? contribution / totalChange : null, rate_effect: rate, mix_effect: mix,
+        share: totalChange ? contribution / totalChange : null, weight: w0, rate_effect: rate, mix_effect: mix,
       };
     })
     .sort(byImpact);

@@ -72,6 +72,8 @@ export interface Mover {
   change: number | null;
   change_pct: number | null;
   baseline: BaselineScore | null;
+  /** The baseline values, oldest first (one per baseline period). */
+  history: (number | null)[];
   unusual: boolean;
   /** Whether the move is good news, given the metric's `good` direction. */
   verdict: 'good' | 'bad' | 'neutral';
@@ -103,6 +105,8 @@ export interface ExplainAnswer {
   by_dimension: Record<string, Driver[]>;
   summary: string;
   sql: string[];
+  /** Parameters shared by every statement in `sql`. */
+  params: Params;
   notes: string[];
 }
 
@@ -364,6 +368,7 @@ export class MetricsEngine {
           change: num(row.change),
           change_pct: num(row.change_pct),
           baseline: score,
+          history: hist.series.get(segment) ?? Array(n).fill(null),
           unusual: isUnusual(score, m.format, this.defs.report),
           verdict: m.good === 'neutral' || delta === 0 ? 'neutral' : (delta > 0) === (m.good === 'up') ? 'good' : 'bad',
         });
@@ -392,6 +397,7 @@ export class MetricsEngine {
     const sql = [totalAnswer.sql];
     const change = num(total.change) ?? 0;
 
+    const notes = [...totalAnswer.notes];
     const contributions = async (metric: MetricDef, totalChange: number, compareTotal: number | null) => {
       const out: Record<string, Driver[]> = {};
       for (const d of metric.dimensions.filter((x) => !(x in filters))) {
@@ -404,19 +410,25 @@ export class MetricsEngine {
           denominator: num(r.denominator),
           compare_denominator: num(r.compare_denominator),
         }));
-        out[d] =
-          metric.kind === 'ratio'
-            ? compareTotal === null ? [] : decomposeRatio(d, rows, totalChange, compareTotal)
-            : decomposeSum(d, rows, totalChange);
+        if (metric.kind !== 'ratio') out[d] = decomposeSum(d, rows, totalChange);
+        else if (compareTotal !== null) {
+          const split = decomposeRatio(d, rows, totalChange, compareTotal);
+          if (split) out[d] = split;
+          else notes.push(`Not split by ${d}: a ${d} has a negative ${this.requireMetric(metric.denominator).label.toLowerCase()} in one period, so its weight in the ratio means nothing.`);
+        }
       }
       return out;
     };
-    // A driver moved the same way as the total. Rank by how much of the total it carries.
+    // A driver moved the same way as the total and wasn't most of the business to begin
+    // with ("orders with no discount code" carrying 94% of a change explains nothing).
+    // The best driver is the segment whose contribution comes closest to the whole
+    // change; among near-ties, the smaller (more specific) segment.
+    const fit = (x: Driver) => Math.floor(Math.abs(x.share! - 1) / 0.15);
     const rank = (byDim: Record<string, Driver[]>) =>
       Object.values(byDim)
         .flatMap((list) => (list.length > 1 ? list.slice(0, 3) : []))
-        .filter((x) => x.share !== null && x.share > 0)
-        .sort((x, y) => y.share! - x.share!);
+        .filter((x) => x.share !== null && x.share > 0 && x.weight <= 0.75)
+        .sort((x, y) => fit(x) - fit(y) || x.weight - y.weight);
 
     const byDimension = await contributions(m, change, num(total.compare_value));
     const drivers = rank(byDimension);
@@ -446,7 +458,8 @@ export class MetricsEngine {
       by_dimension: Object.fromEntries(Object.entries(byDimension).map(([d, list]) => [d, list.slice(0, 5)])),
       summary: summarize(m, total, parts, drivers, filters),
       sql,
-      notes: totalAnswer.notes,
+      params: totalAnswer.params,
+      notes,
     };
   }
 }

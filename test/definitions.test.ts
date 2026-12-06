@@ -10,7 +10,7 @@ describe('metrics.yml', () => {
   it('loads, and works out which dimensions each metric can use', () => {
     const defs = loadDefinitions(METRICS);
     expect(defs.metrics.net_sales!.leaves).toEqual(['gross_sales', 'discounts', 'returns']);
-    expect(defs.metrics.net_sales!.dimensions).toEqual(['store', 'product', 'product_type']);
+    expect(defs.metrics.net_sales!.dimensions).toEqual(['store', 'product', 'product_type', 'channel', 'customer_type', 'discount_code']);
     expect(defs.metrics.aov!.dimensions).toEqual(['store', 'channel', 'customer_type', 'discount_code']);
     expect(defs.metrics.mer!.dimensions).toEqual(['store']);
     expect(defs.metrics.ar_outstanding!.dimensions).toEqual(['store', 'customer', 'aging_bucket']);
